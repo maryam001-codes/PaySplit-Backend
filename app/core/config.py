@@ -28,11 +28,13 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
 
-    # Payments (HePaid primary)
+    # Payments (HePaid primary, Paystack fallback)
     payment_provider: str = "hepaid"
     hepaid_base_url: str = "https://hepaid-docs.tobee.dev"
     hepaid_secret_key: str = ""
     hepaid_webhook_secret: str = ""
+    paystack_base_url: str = "https://api.paystack.co"
+    paystack_secret_key: str = ""
 
     # KYC (Dojah Nigeria sandbox)
     dojah_base_url: str = "https://sandbox.dojah.io"

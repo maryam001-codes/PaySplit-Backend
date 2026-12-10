@@ -16,7 +16,27 @@
   - Outbound transfers: **Could not be confirmed**
   - Webhooks & signature verification: **Could not be confirmed**
   - Idempotency support: **Could not be confirmed**
-- **Impact:** Cannot design or wire the `PaymentProvider` adapter for HePaid without working documentation or an OpenAPI/Postman spec. Recommend either obtaining an updated HePaid docs URL/spec from the assessment organizer or switching to a documented Nigerian sandbox (e.g., Paystack, suggested in Role Brief §2 and Project Scope Appendix A).
+- **Impact:** Cannot design or wire the `PaymentProvider` adapter for HePaid without working documentation or an OpenAPI/Postman spec. `HePaidAdapter` is implemented as a provisional adapter; **Paystack** is verified below as the documented Nigerian fallback.
+
+---
+
+## 1b. Nigerian Payment Fallback — Paystack (Test Mode)
+
+- **Official Documentation:**
+  - Dedicated Virtual Accounts: https://paystack.com/docs/payments/multi-split/ or https://paystack.com/docs/api/dedicated-virtual-account/
+  - Transfers & Recipients: https://paystack.com/docs/transfers/single-transfers/
+  - Resolve Account Number: https://paystack.com/docs/api/verification/
+  - Webhooks & Signature Verification: https://paystack.com/docs/payments/webhooks/
+- **API Base URL:** `https://api.paystack.co`
+- **Free Tier / Test Mode:** Free developer account with Test Mode (`sk_test_...`). No real money moves.
+- **Verified Capabilities:**
+  - **Dedicated Virtual Accounts (DVAs):** Confirmed (`POST /dedicated_account`, using `preferred_bank: "test-bank"` in test mode). Fires `dedicatedaccount.assign.success` / `dedicatedaccount.assign.failed`.
+  - **Simulating a Pay-In:** Paystack Test Mode simulates DVA pay-ins via the Paystack Dashboard / Demo Bank interface (firing `charge.success`), rather than a public REST simulate-payin endpoint.
+  - **Bank Account Lookup:** Confirmed (`GET /bank/resolve?account_number=...&bank_code=...`).
+  - **Outbound Transfers:** Confirmed (`POST /transferrecipient` with `type: "nuban"`, then `POST /transfer` with `source: "balance"`, `amount` in kobo, `recipient`, and `reference`).
+  - **Transfer Status Reconciliation:** Confirmed (`GET /transfer/verify/{reference}`).
+  - **Webhooks & Signature Verification:** Confirmed (`x-paystack-signature` header = HMAC-SHA512 of raw request body signed with Paystack Secret Key). Events: `charge.success`, `transfer.success`, `transfer.failed`, `transfer.reversed`.
+  - **Idempotency Support:** Confirmed via unique `reference` (16–50 chars `[a-z0-9-_]`) on `POST /transfer`.
 
 ---
 
