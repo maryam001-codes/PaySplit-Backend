@@ -1,0 +1,65 @@
+# PaySplit Backend — Verified Provider Capabilities
+
+**Date verified:** 2026-12-10  
+**Policy:** Only capabilities verified directly from official documentation are marked as confirmed. Nothing is assumed.
+
+---
+
+## 1. Payment Gateway — HePaid Sandbox (from Role Brief)
+
+- **Documented URL in Role Brief:** `https://hepaid-docs.tobee.dev/`
+- **Status:** **UNREACHABLE / COULD NOT BE CONFIRMED**
+- **Verification attempt:** DNS resolution for `hepaid-docs.tobee.dev` failed (`The remote name could not be resolved`), and web search returned no official documentation for HePaid.
+- **Capability checklist:**
+  - Dedicated virtual accounts: **Could not be confirmed**
+  - Simulating a pay-in: **Could not be confirmed**
+  - Outbound transfers: **Could not be confirmed**
+  - Webhooks & signature verification: **Could not be confirmed**
+  - Idempotency support: **Could not be confirmed**
+- **Impact:** Cannot design or wire the `PaymentProvider` adapter for HePaid without working documentation or an OpenAPI/Postman spec. Recommend either obtaining an updated HePaid docs URL/spec from the assessment organizer or switching to a documented Nigerian sandbox (e.g., Paystack, suggested in Role Brief §2 and Project Scope Appendix A).
+
+---
+
+## 2. Nigerian KYC Provider — Dojah (Sandbox)
+
+- **Official Documentation:**
+  - API Reference: https://dojah.mintlify.app/
+  - Sandbox & Test Data: https://dojah.mintlify.app/docs/sandbox-test-data
+- **Sandbox Base URL:** `https://sandbox.dojah.io`
+- **Free Tier / Cost:** Sandbox requests are **free** and use mock/test data without drawing from a paid wallet. (New accounts also receive promotional trial credits for production evaluation.)
+- **Authentication:** `AppId` header + raw `Authorization` header (secret key, without `Bearer`).
+- **Verified Capabilities:**
+  - **BVN Lookup / Validation:** Confirmed (`GET /api/v1/kyc/bvn`, sandbox test BVN `22222222222`).
+  - **NIN Lookup / Verification:** Confirmed (`/api/v1/kyc/nin` and `POST /api/v1/kyc/nin/verify` with selfie, sandbox test NIN `70123456789`).
+  - **Liveness / Selfie Verification:** Confirmed via Biometric Verification APIs and hosted `kyc_widget` (EasyOnboard).
+  - **Webhooks & Signature Verification:** Confirmed for async flows (`POST /api/v1/webhook/subscribe` for `kyc_widget` in sandbox; signed with HMAC-SHA256 in the `x-dojah-signature` header).
+  - **Note on media links:** Selfie/document links in webhook payloads expire in ~1 hour.
+
+---
+
+## 3. Transactional Email — Resend
+
+- **Official Documentation:**
+  - Docs Index: https://resend.com/docs
+  - Send Email API: https://resend.com/docs/api-reference/emails/send-email
+  - Account Quotas & Limits: https://resend.mintlify.site/docs/account-management/what-are-resend-account-quotas-and-limits
+- **API Base URL:** `https://api.resend.com` (`POST /emails`)
+- **Authentication:** `Authorization: Bearer <API_KEY>`
+- **Free Tier / Cost:**
+  - **3,000 emails/month**, **100 emails/day** (resets midnight UTC).
+  - Up to **3 verified domains** and **3 inboxes**.
+  - Full API access immediately on the free tier (no approval wait). Note: multiple `To`/`CC`/`BCC` recipients count separately against quota.
+  - Testing address `delivered@resend.dev` and `onboarding@resend.dev` sender are documented for quickstart/testing.
+
+---
+
+## 4. Free Hosting & PostgreSQL — Render
+
+- **Official Documentation:**
+  - Render Python / FastAPI Guide & Free Tier Docs: https://render.com/docs/deploy-fastapi and https://render.com/docs/free
+  - Dashboard: https://dashboard.render.com/
+- **Verified Capabilities:**
+  - **FastAPI Web Service (Free Tier):** Supported (`Python 3`, `pip install -r requirements.txt`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT`). Includes **750 free instance hours/month**.
+  - **Free Tier Limitation (Web Service):** Spins down after **15 minutes of inactivity**; cold starts take ~50 seconds.
+  - **PostgreSQL (Free Tier):** Supported and injects `DATABASE_URL` automatically (normalize `postgres://` to `postgresql://` for SQLAlchemy).
+  - **Free Tier Limitation (PostgreSQL):** Free PostgreSQL instances on Render **expire after 30 days** (fine for a 3-day assessment and demo, not permanent production).
