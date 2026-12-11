@@ -13,7 +13,7 @@ from app.core.security import create_access_token, hash_password
 from app.db.base import Base
 from app.db.session import get_db
 import app.models  # noqa: F401
-from app.models.enums import PaymentEventType as _, SplitExecutionStatus, SplitItemStatus
+from app.models.enums import SplitExecutionStatus, SplitItemStatus
 from app.models.kyc import VirtualAccount
 from app.models.ledger import LedgerAccount
 from app.models.split import IncomingCredit, SplitExecution
