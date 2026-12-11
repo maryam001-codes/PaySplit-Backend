@@ -1,7 +1,7 @@
 # PaySplit Backend — Progress
 
 **Last updated:** 2026-12-11  
-**Current branch:** `feat/transfers-and-reconciliation`
+**Current branch:** `feat/dashboard-receipts-statements`
 
 ## Completed
 - **Planning phase (`docs/project-planning`):** Merged into `main` (`51d6568`).
@@ -12,12 +12,11 @@
 - **Task 5 (`feat/kyc-and-virtual-account`):** Merged into `main` (`dfa4071`).
 - **Task 6 (`feat/wallets-beneficiaries-rules`):** Merged into `main` (`e0897d7`).
 - **Task 7 (`feat/split-engine-and-payin`):** Merged into `main` (`451e281`).
-- **Task 8 (`feat/transfers-and-reconciliation`):**
-  - Added `TransferService` (`app/services/transfer_service.py`) with monotonic `PAYOUT_SETTLE` / `PAYOUT_REVERSAL` ledger postings, email receipts/alerts, `reconcile_transfer`, and reconcile-before-retry `retry_transfer`.
-  - Wired `TRANSFER_SUCCESS` and `TRANSFER_FAILED` webhook events in `PayInService` (`app/services/payin_service.py`).
-  - Added `/api/v1/transfers/*` endpoints (`app/schemas/transfer.py`, `app/api/v1/transfers.py`).
-  - Added `run_safety_net_cycle` worker (`app/workers/scheduler.py`) for unsplit confirmed credits and stale pending transfers.
-  - Added integration tests (`tests/test_transfers_and_reconciliation.py`); full suite passes.
+- **Task 8 (`feat/transfers-and-reconciliation`):** Merged into `main` (`0233655`).
+- **Task 9 (`feat/dashboard-receipts-statements`):**
+  - Added reporting schemas (`app/schemas/reporting.py`) and `StatementService` (`app/services/statement_service.py`) with month-end expected salary clamping, ledger-derived dashboard totals, split history, transaction filtering, JSON receipts, and CSV statement export.
+  - Added `/api/v1/dashboard` (`app/api/v1/dashboard.py`), `GET /api/v1/splits` & `GET /api/v1/splits/{id}` (`app/api/v1/splits.py`), and `/api/v1/transactions`, `/api/v1/transactions/{id}/receipt`, `/api/v1/statements/export.csv` (`app/api/v1/transactions.py`).
+  - Added tests (`tests/test_reporting_api.py`); full suite passes.
 
 ## Next Task
-- **Task 9 (`feat/dashboard-receipts-statements`):** Implement `GET /api/v1/dashboard`, `GET /api/v1/transactions` (paginated, filterable, searchable), `GET /api/v1/splits` & `GET /api/v1/splits/{id}`, `GET /api/v1/transactions/{id}/receipt` (JSON), and `GET /api/v1/statements/export.csv`.
+- **Task 10 (`chore/deploy-and-docs`):** Final security/health hardening (`/health` DB check), export OpenAPI spec + Postman/curl collection, write `README.md` + tool-choice writeup, verify `psycopg[binary]` & PostgreSQL deployment readiness for Render.
