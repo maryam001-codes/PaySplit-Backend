@@ -16,6 +16,7 @@ from app.ports.payment import PaymentEventType, PaymentProvider
 from app.services.audit_service import AuditService
 from app.services.ledger_service import LedgerService, PostingLine
 from app.services.split_engine import SplitEngine
+from app.services.transfer_service import TransferService
 
 
 class PayInService:
@@ -68,6 +69,13 @@ class PayInService:
         )
         self._db.add(webhook_row)
         self._db.flush()
+
+        if event.event_type in {PaymentEventType.TRANSFER_SUCCESS, PaymentEventType.TRANSFER_FAILED}:
+            transfer_svc = TransferService(self._db, self._payment, self._email)
+            result = await transfer_svc.handle_transfer_webhook(event)
+            webhook_row.processed_at = datetime.now(timezone.utc)
+            self._db.commit()
+            return result
 
         if event.event_type != PaymentEventType.PAYIN_CONFIRMED:
             webhook_row.processed_at = datetime.now(timezone.utc)
