@@ -32,6 +32,7 @@ class LedgerAccount(Base):
             "account_type",
             unique=True,
             postgresql_where=text("account_type = 'user_salary_collection'"),
+            sqlite_where=text("account_type = 'user_salary_collection'"),
         ),
     )
 
@@ -40,7 +41,8 @@ class LedgerAccount(Base):
         Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
     )
     account_type: Mapped[LedgerAccountType] = mapped_column(
-        SAEnum(LedgerAccountType, name="ledger_account_type"), nullable=False
+        SAEnum(LedgerAccountType, name="ledger_account_type", values_callable=lambda obj: [e.value for e in obj]),
+        nullable=False,
     )
     wallet_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("wallets.id", ondelete="RESTRICT"), unique=True, nullable=True
