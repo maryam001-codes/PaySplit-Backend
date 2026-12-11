@@ -52,12 +52,14 @@ class SplitRule(Base):
             "wallet_id",
             unique=True,
             postgresql_where=text("deleted_at IS NULL AND wallet_id IS NOT NULL"),
+            sqlite_where=text("deleted_at IS NULL AND wallet_id IS NOT NULL"),
         ),
         Index(
             "uq_split_rules_active_beneficiary",
             "beneficiary_id",
             unique=True,
             postgresql_where=text("deleted_at IS NULL AND beneficiary_id IS NOT NULL"),
+            sqlite_where=text("deleted_at IS NULL AND beneficiary_id IS NOT NULL"),
         ),
     )
 
@@ -65,14 +67,16 @@ class SplitRule(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     destination_type: Mapped[DestinationType] = mapped_column(
-        SAEnum(DestinationType, name="destination_type"), nullable=False
+        SAEnum(DestinationType, name="destination_type", values_callable=lambda obj: [e.value for e in obj]),
+        nullable=False,
     )
     wallet_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("wallets.id", ondelete="RESTRICT"), nullable=True)
     beneficiary_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("beneficiaries.id", ondelete="RESTRICT"), nullable=True
     )
     allocation_method: Mapped[AllocationMethod] = mapped_column(
-        SAEnum(AllocationMethod, name="allocation_method"), nullable=False
+        SAEnum(AllocationMethod, name="allocation_method", values_callable=lambda obj: [e.value for e in obj]),
+        nullable=False,
     )
     amount_kobo: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     percentage_bps: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -125,6 +129,7 @@ class SplitExecution(Base):
             "incoming_credit_id",
             unique=True,
             postgresql_where=text("incoming_credit_id IS NOT NULL"),
+            sqlite_where=text("incoming_credit_id IS NOT NULL"),
         ),
     )
 
