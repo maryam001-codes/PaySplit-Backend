@@ -1,7 +1,7 @@
 # PaySplit Backend — Progress
 
 **Last updated:** 2026-12-11  
-**Current branch:** `feat/dashboard-receipts-statements`
+**Current branch:** `chore/deploy-and-docs`
 
 ## Completed
 - **Planning phase (`docs/project-planning`):** Merged into `main` (`51d6568`).
@@ -13,10 +13,14 @@
 - **Task 6 (`feat/wallets-beneficiaries-rules`):** Merged into `main` (`e0897d7`).
 - **Task 7 (`feat/split-engine-and-payin`):** Merged into `main` (`451e281`).
 - **Task 8 (`feat/transfers-and-reconciliation`):** Merged into `main` (`0233655`).
-- **Task 9 (`feat/dashboard-receipts-statements`):**
-  - Added reporting schemas (`app/schemas/reporting.py`) and `StatementService` (`app/services/statement_service.py`) with month-end expected salary clamping, ledger-derived dashboard totals, split history, transaction filtering, JSON receipts, and CSV statement export.
-  - Added `/api/v1/dashboard` (`app/api/v1/dashboard.py`), `GET /api/v1/splits` & `GET /api/v1/splits/{id}` (`app/api/v1/splits.py`), and `/api/v1/transactions`, `/api/v1/transactions/{id}/receipt`, `/api/v1/statements/export.csv` (`app/api/v1/transactions.py`).
-  - Added tests (`tests/test_reporting_api.py`); full suite passes.
+- **Task 9 (`feat/dashboard-receipts-statements`):** Merged into `main` (`955b33c`).
+- **Task 10 (`chore/deploy-and-docs`):**
+  - Added database connectivity probe to `GET /health` (`app/api/health.py`, `tests/test_health.py`).
+  - Added Render Blueprint (`render.yaml`) for FastAPI + PostgreSQL free tier.
+  - Added `scripts/export_openapi.py`, exported `docs/openapi.json`, added `docs/postman_collection.json`, and `tests/test_openapi_export.py`.
+  - Added `docs/tool_choice_writeup.md` and updated `README.md` with setup, architecture, curl examples, and Render deployment instructions.
 
-## Next Task
-- **Task 10 (`chore/deploy-and-docs`):** Final security/health hardening (`/health` DB check), export OpenAPI spec + Postman/curl collection, write `README.md` + tool-choice writeup, verify `psycopg[binary]` & PostgreSQL deployment readiness for Render.
+## Remaining / User Actions
+- Merge `chore/deploy-and-docs` into `main` and push to GitHub.
+- Deploy Blueprint on Render (`render.yaml`) with live sandbox keys (`PAYMENT_PROVIDER=paystack` + `PAYSTACK_SECRET_KEY`, `DOJAH_*`, `RESEND_API_KEY`).
+- Record 3–5 minute end-to-end demo video.
