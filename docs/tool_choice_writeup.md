@@ -1,0 +1,38 @@
+# PaySplit Backend — Tool-Choice Writeup
+
+This document explains the stack, third-party sandboxes, and architectural choices made for the PaySplit Backend assessment.
+
+---
+
+## 1. Core Stack
+
+- **Python 3.12 + FastAPI + Pydantic v2:** FastAPI provides strict request/response validation via Pydantic v2, async HTTP client support for external sandboxes, dependency injection for clean auth/KYC gating, and automatic OpenAPI 3.1 schema generation (`docs/openapi.json` and `/docs`) for separate web and mobile teams.
+- **PostgreSQL + SQLAlchemy 2.0 + Alembic:** Chosen for ACID transactions, `BIGINT` minor-unit (`kobo`) storage, `CHECK` constraints, partial unique indexes (one active rule per destination; at most one automatic split per incoming credit), and `SELECT ... FOR UPDATE` row locking to prevent race conditions during splits and transfers.
+- **Pytest + `httpx`:** Enables fast unit tests for pure allocation math/ledger invariants alongside full FastAPI integration tests.
+
+---
+
+## 2. Third-Party Sandboxes (Free Tiers, Adapter-Isolated)
+
+All external providers sit behind abstract port interfaces (`app/ports/`) so the split engine, double-entry ledger, and scheduler remain 100% vendor-agnostic:
+
+1. **Payments (`PaymentProvider` — HePaid primary, Paystack fallback):**
+   - `HePaidAdapter` (`app/adapters/payments/hepaid.py`) targets the role-brief gateway (`HEPAID_SECRET_KEY` loaded from `.env`).
+   - Because `https://hepaid-docs.tobee.dev/` could not be resolved via DNS and the provisional `/virtual-accounts` path returned HTTP 404 during smoke testing, **Paystack Test Mode** (`app/adapters/payments/paystack.py`) was verified from official documentation as the Nigerian fallback (Dedicated Virtual Accounts with `preferred_bank="test-bank"`, `GET /bank/resolve`, `POST /transferrecipient`, `POST /transfer` with `reference` idempotency, `GET /transfer/verify/{reference}`, and HMAC-SHA512 `x-paystack-signature` webhooks).
+2. **Nigerian KYC (`VerificationProvider` + `RegionKycRouter` — Dojah):**
+   - `DojahAdapter` (`app/adapters/verification/dojah.py`) integrates Dojah's free sandbox (`sandbox.dojah.io`) for **BVN or NIN** verification plus liveness status via HMAC-SHA256 (`x-dojah-signature`) webhooks.
+   - `RegionKycRouter` selects the adapter by country (`NG -> DojahAdapter`), keeping the verification model normalized and extensible to international providers.
+3. **Transactional Email (`EmailProvider` — Resend):**
+   - `ResendAdapter` (`app/adapters/email/resend.py`) uses Resend's free tier (3,000 emails/month, 100/day) for email verification, password resets, KYC outcomes, split summaries, and transfer receipts/alerts.
+4. **Hosting & Database (Render):**
+   - `render.yaml` provisions a free Python web service and free PostgreSQL database (`DATABASE_URL` normalized automatically to `postgresql+psycopg://`).
+
+---
+
+## 3. Key Architecture & Money Decisions
+
+- **Wallets as Internal Double-Entry Ledger Accounts:** Wallets (`Savings`, `Emergency`, `Rent`, etc.) are modeled as internal double-entry `ledger_accounts` backed by the user's single dedicated salary collection account balance. Wallet allocations and wallet-to-salary-account movements (`POST /wallets/{id}/move-to-salary`) are atomic, instant internal ledger postings; only beneficiary payouts trigger external transfers via `PaymentProvider`. This keeps savings movements provider-agnostic and prevents partial external-subaccount failures.
+- **Double-Entry Ledger & Integer Minor Units:** All monetary amounts are `BIGINT` kobo (`> 0`). Every movement posts a balanced `LedgerTransaction` (`SUM(debits) == SUM(credits)`), and balances are derived from `ledger_entries` rather than mutated in place. Failed external transfers post a `PAYOUT_REVERSAL` entry returning funds to the collection account.
+- **Deterministic Split Math & Rounding:** `app/services/split_math.py` is shared between `POST /split-rules/preview` and `SplitEngine`. Rules execute in `priority ASC, created_at ASC, id ASC`. Percentage allocations floor to integer kobo (`(salary_kobo * percentage_bps) // 10000`), ensuring allocations never exceed available funds. Insufficient-funds rules are skipped completely with `requested_amount_kobo` and `available_amount_kobo` recorded, and any remainder stays in the collection account.
+- **Idempotency & Reconciliation:** Pay-in webhooks deduplicate on `(provider, event_id)` in `webhook_events` and `(provider, provider_tx_ref)` in `incoming_credits`, and `split_executions` enforces a partial unique index on `incoming_credit_id`. `TransferService.retry_transfer` always reconciles with `PaymentProvider.get_transfer_status` before retrying with the same `idempotency_key`, and `app/workers/scheduler.py` acts as a safety net for missed credits and stale pending transfers.
+- **Dependency Minimalism:** Password hashing uses Python stdlib `hashlib.scrypt` + `hmac.compare_digest`, CSV statements use stdlib `csv`, and rate limiting uses an in-memory sliding window (`app/core/rate_limit.py`) to keep the dependency footprint minimal for a 3-day assessment.
