@@ -6,6 +6,8 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.beneficiaries import router as beneficiaries_router
 from app.api.v1.profile import router as profile_router
 from app.api.v1.rules import router as rules_router
+from app.api.v1.sandbox import router as sandbox_router
+from app.api.v1.splits import router as splits_router
 from app.api.v1.wallets import router as wallets_router
 from app.api.v1.webhooks import router as webhooks_router
 from app.core.config import get_settings
@@ -29,6 +31,8 @@ def create_app() -> FastAPI:
     app.include_router(wallets_router)
     app.include_router(beneficiaries_router)
     app.include_router(rules_router)
+    app.include_router(splits_router)
+    app.include_router(sandbox_router)
     app.include_router(webhooks_router)
     return app
 
