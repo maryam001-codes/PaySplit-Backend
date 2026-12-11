@@ -1,0 +1,183 @@
+{
+  "info": {
+    "name": "PaySplit Backend API",
+    "_postman_id": "a6f74e8e-0a1b-4c5d-9e2a-111111111111",
+    "description": "End-to-end Postman collection for PaySplit Backend (Auth, KYC, Virtual Account, Wallets, Beneficiaries, Split Rules, Pay-In, Transfers, Dashboard, Receipts & CSV Statements).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "accessToken", "value": "" },
+    { "key": "walletId", "value": "" },
+    { "key": "beneficiaryId", "value": "" },
+    { "key": "txId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health Check",
+      "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+    },
+    {
+      "name": "2. Register",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"first_name\": \"Ada\",\n  \"last_name\": \"Lovelace\",\n  \"email\": \"ada@example.com\",\n  \"password\": \"Password123!\",\n  \"confirm_password\": \"Password123!\"\n}"
+        }
+      }
+    },
+    {
+      "name": "3. Verify Email",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/auth/verify-email",
+        "body": { "mode": "raw", "raw": "{\n  \"token\": \"PASTE_EMAIL_TOKEN\"\n}" }
+      }
+    },
+    {
+      "name": "4. Login",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"ada@example.com\",\n  \"password\": \"Password123!\"\n}"
+        }
+      }
+    },
+    {
+      "name": "5. Update Profile (NG)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/profile",
+        "body": { "mode": "raw", "raw": "{\n  \"country\": \"NG\",\n  \"phone_number\": \"08012345678\"\n}" }
+      }
+    },
+    {
+      "name": "6. Start KYC (BVN)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/kyc/start",
+        "body": { "mode": "raw", "raw": "{\n  \"id_type\": \"bvn\",\n  \"id_number\": \"22222222222\"\n}" }
+      }
+    },
+    {
+      "name": "7. Provision Salary Account (post-KYC)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/salary-account/provision"
+      }
+    },
+    {
+      "name": "8. Create Wallet",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/wallets",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Emergency Savings\",\n  \"category\": \"emergency\",\n  \"target_amount_kobo\": 20000000\n}"
+        }
+      }
+    },
+    {
+      "name": "9. Create Beneficiary",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/beneficiaries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Mum\",\n  \"category\": \"family\",\n  \"bank_code\": \"058\",\n  \"bank_name\": \"GTBank\",\n  \"account_number\": \"0123456789\"\n}"
+        }
+      }
+    },
+    {
+      "name": "10. Create Split Rule",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/split-rules",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Save 20%\",\n  \"destination_type\": \"wallet\",\n  \"wallet_id\": \"{{walletId}}\",\n  \"allocation_method\": \"percentage\",\n  \"percentage_bps\": 2000,\n  \"priority\": 1,\n  \"activate\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "11. Preview Split",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/split-rules/preview",
+        "body": { "mode": "raw", "raw": "{\n  \"salary_amount_kobo\": 60000000\n}" }
+      }
+    },
+    {
+      "name": "12. Run Split Now",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/splits/run-now"
+      }
+    },
+    {
+      "name": "13. Dashboard",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/dashboard"
+      }
+    },
+    {
+      "name": "14. List Transactions",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/transactions"
+      }
+    },
+    {
+      "name": "15. Get Transaction Receipt",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/transactions/{{txId}}/receipt"
+      }
+    },
+    {
+      "name": "16. Export CSV Statement",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/statements/export.csv"
+      }
+    }
+  ]
+}
