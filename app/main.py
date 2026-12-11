@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from app.api.health import router as health_router
+from app.api.v1.auth import router as auth_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 
@@ -16,6 +17,7 @@ def create_app() -> FastAPI:
         description="API for automated salary splitting, double-entry ledger, and payouts.",
     )
     app.include_router(health_router)
+    app.include_router(auth_router)
     return app
 
 
