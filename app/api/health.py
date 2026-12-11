@@ -1,15 +1,31 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response, status
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.db.session import get_db
 
 router = APIRouter(tags=["health"])
 
 
-@router.get("/health", summary="Service health check")
-def health_check(settings: Settings = Depends(get_settings)) -> dict[str, str]:
-    """Return service liveness status and environment."""
+@router.get("/health", summary="Service and database health check")
+def health_check(
+    response: Response,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, str]:
+    """Verify service liveness and database connectivity."""
+    db_status = "ok"
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        db_status = "unavailable"
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+
     return {
-        "status": "ok",
+        "status": "ok" if db_status == "ok" else "degraded",
+        "database": db_status,
         "service": settings.app_name,
         "environment": settings.app_env,
     }
