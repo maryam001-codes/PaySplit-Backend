@@ -1,7 +1,7 @@
 # PaySplit Backend — Progress
 
 **Last updated:** 2026-12-11  
-**Current branch:** `feat/wallets-beneficiaries-rules`
+**Current branch:** `feat/split-engine-and-payin`
 
 ## Completed
 - **Planning phase (`docs/project-planning`):** Merged into `main` (`51d6568`).
@@ -10,11 +10,12 @@
 - **Task 3 (`feat/database-and-ledger`):** Merged into `main` (`4cab918`).
 - **Task 4 (`feat/auth-and-email`):** Merged into `main` (`d99067a`).
 - **Task 5 (`feat/kyc-and-virtual-account`):** Merged into `main` (`dfa4071`).
-- **Task 6 (`feat/wallets-beneficiaries-rules`):**
-  - Added Wallets CRUD, delete guard, and internal `move-to-salary` double-entry transfer (`app/schemas/wallet.py`, `app/services/wallet_service.py`, `app/api/v1/wallets.py`).
-  - Added Beneficiaries CRUD with `PaymentProvider` bank account lookup and masked account numbers (`app/schemas/beneficiary.py`, `app/services/beneficiary_service.py`, `app/api/v1/beneficiaries.py`).
-  - Added shared `split_math.py`, Split Rules CRUD (one rule per destination, KYC activation gate, >100% active percentage cap), and `POST /api/v1/split-rules/preview` (`app/schemas/rule.py`, `app/services/rule_service.py`, `app/api/v1/rules.py`).
-  - Added integration and unit tests (`tests/test_wallets_api.py`, `tests/test_beneficiaries_api.py`, `tests/test_rules_api.py`).
+- **Task 6 (`feat/wallets-beneficiaries-rules`):** Merged into `main` (`e0897d7`).
+- **Task 7 (`feat/split-engine-and-payin`):**
+  - Added split execution schemas (`app/schemas/split.py`) and `SplitEngine` (`app/services/split_engine.py`) with row locking, KYC tier caps, double-entry wallet/payout-reserve postings, and summary emails.
+  - Added `PayInService` (`app/services/payin_service.py`) and `POST /api/v1/webhooks/payments/{provider}` with signature verification, `webhook_events` + `incoming_credits` idempotency, and minimum credit threshold.
+  - Added `POST /api/v1/splits/run-now` (`app/api/v1/splits.py`) and env-gated `POST /api/v1/sandbox/simulate-payin` (`app/api/v1/sandbox.py`).
+  - Added integration tests (`tests/test_split_engine_and_payin.py`); full suite passes.
 
 ## Next Task
-- **Task 7 (`feat/split-engine-and-payin`):** Implement `split_engine.py`, `POST /webhooks/payments/{provider}` (signature check + `webhook_events` & `incoming_credits` idempotency), `POST /splits/run-now`, and env-gated `POST /sandbox/simulate-payin`.
+- **Task 8 (`feat/transfers-and-reconciliation`):** Implement `TransferService` (transfer webhook settlement/reversal, monotonic status guards, `get_transfer_status` reconciliation before retry) and `workers/scheduler.py` safety net for missed credits and stale pending transfers.
