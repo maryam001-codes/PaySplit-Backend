@@ -3,11 +3,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.adapters.email.factory import get_email_provider
+from app.adapters.payments.factory import get_payment_provider
 from app.core.config import Settings, get_settings
 from app.core.security import SecurityError, decode_access_token
 from app.db.session import get_db
 from app.models.user import User
 from app.ports.email import EmailProvider
+from app.ports.payment import PaymentProvider
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -15,6 +17,11 @@ bearer_scheme = HTTPBearer(auto_error=False)
 def get_email_client(settings: Settings = Depends(get_settings)) -> EmailProvider:
     """Dependency returning the configured EmailProvider."""
     return get_email_provider(settings)
+
+
+def get_payment_client(settings: Settings = Depends(get_settings)) -> PaymentProvider:
+    """Dependency returning the configured PaymentProvider."""
+    return get_payment_provider(settings)
 
 
 def get_current_user(
