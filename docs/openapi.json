@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PaySplit API",
-    "description": "API for automated salary splitting, double-entry ledger, and payouts.",
-    "version": "0.1.0"
+    "description": "\nPaySplit automatically splits a salary. Each user gets a dedicated **collection account**. When salary\narrives, their **split rules** send fixed amounts or percentages to savings **wallets** or to external\n**beneficiaries** (bank transfers). Any remainder stays in the collection account.\n\n### How to try it\n1. `POST /api/v1/auth/register`, then confirm the emailed token with `POST /api/v1/auth/verify-email`.\n2. `POST /api/v1/auth/login`, copy `access_token`, click **Authorize** and paste it.\n3. Create wallets, beneficiaries and split rules, then use `POST /api/v1/split-rules/preview`.\n4. Money actions (collection account, run now, transfers) need approved KYC (`POST /api/v1/kyc/start`).\n\n### Access levels\n- **Public:** register, login, refresh, password reset, health.\n- **Verified email:** profile, wallets, beneficiaries, rules, history, notifications.\n- **KYC approved:** provision the collection account, run a split, retry or reconcile transfers,\n  move wallet funds back.\n- **Signed webhooks:** provider callbacks, verified by signature.\n\n### Money rules\n- Amounts are integer **kobo** (100 kobo = \u20a61). Percentages are basis points (10,000 = 100%).\n- Rules run in ascending priority. Percentages use the original salary and round down to the kobo.\n- A rule that can't be fully funded is skipped, and its requested and available amounts are recorded.\n- Every movement is a balanced, immutable double-entry ledger posting.\n- Each transfer has an idempotency key, so a retry never pays twice.\n\nErrors return `{\"detail\": \"...\"}`. Auth and money endpoints are rate-limited (HTTP 429).\n",
+    "version": "1.0.0"
   },
   "paths": {
     "/health": {
@@ -4802,5 +4802,67 @@
         "scheme": "bearer"
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Service liveness and database check."
+    },
+    {
+      "name": "auth",
+      "description": "Registration, email verification, login, token refresh and password reset."
+    },
+    {
+      "name": "profile-kyc",
+      "description": "Profile, personal data export and identity verification (BVN/NIN)."
+    },
+    {
+      "name": "dashboard",
+      "description": "Balances, recent activity and KYC status in one call."
+    },
+    {
+      "name": "salary-account",
+      "description": "Dedicated collection account and expected salary day."
+    },
+    {
+      "name": "wallets",
+      "description": "Internal savings wallets; balances come from the ledger."
+    },
+    {
+      "name": "beneficiaries",
+      "description": "External bank accounts, with names checked with the provider."
+    },
+    {
+      "name": "split-rules",
+      "description": "Fixed or percentage rules with priorities, plus preview."
+    },
+    {
+      "name": "splits",
+      "description": "Split execution history and manual run now."
+    },
+    {
+      "name": "transfers",
+      "description": "Outbound payouts, reconciliation and safe retry."
+    },
+    {
+      "name": "transactions-statements",
+      "description": "Transaction history, receipts and CSV statements."
+    },
+    {
+      "name": "notifications",
+      "description": "In-app notifications."
+    },
+    {
+      "name": "webhooks",
+      "description": "Signed callbacks from the payment and KYC providers."
+    },
+    {
+      "name": "internal",
+      "description": "Scheduler trigger, protected by the X-Scheduler-Token header."
+    },
+    {
+      "name": "sandbox",
+      "description": "Local development helper; disabled in production."
+    }
+  ]
 }
