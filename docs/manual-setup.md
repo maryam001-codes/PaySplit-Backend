@@ -9,14 +9,14 @@ This guide gives you plain, step-by-step instructions to connect PostgreSQL 19 o
 1. **Set the database URL for the environment you are using.** Local development uses your local PostgreSQL database; Render uses the linked database's Internal Database URL. Then run `alembic upgrade head`. *(Blocks the API and all database features.)*
 2. **Set a strong `JWT_SECRET_KEY`.** Render can generate one for you; use a different local value. *(Blocks secure auth tokens.)*
 3. **Use Paystack Test Mode for the current end-to-end sandbox path:** set `PAYMENT_PROVIDER=paystack` and use a test secret key. HePaid's adapter follows its docs, but its test account/deposit flow is not confirmed, and Nigerian virtual accounts require BVN/NIN.
-4. **Set provider credentials only when testing those features.** Dojah keys enable KYC; Resend enables email. Missing optional provider keys should not prevent the API from booting.
+4. **Set provider credentials only when testing those features.** Dojah keys enable KYC. Email uses ZeptoMail SMTP (`EMAIL_PROVIDER=smtp` plus the five `SMTP_*` values); Resend is the alternative. Missing optional provider keys should not prevent the API from booting.
 5. **Deploy on Render** with `render.yaml`, then set the variables listed in the Render dashboard section below.
 
 ---
 
 ## 1. PostgreSQL 19 on Windows (What We Found & How to Fix It)
 
-**Audit findings:**
+**Audit findings (first audit; the driver is now installed through `requirements.txt` and the database has since been created):**
 - Windows service `postgresql-x64-19` is **Running** (`Automatic`).
 - Install folder: `C:\Program Files\PostgreSQL\19`.
 - `C:\Program Files\PostgreSQL\19\bin\psql.exe` exists, **but `psql` is NOT on your Windows `PATH`**.
@@ -104,10 +104,10 @@ The Blueprint uses Frankfurt for both the free web service and its PostgreSQL da
 4. Set **Health Check Path** to `/health`.
 5. Confirm Python is `3.12.10` (`PYTHON_VERSION` in the Blueprint).
 6. Under **Environment**, make sure `DATABASE_URL` uses the linked database's **Internal Database URL**. Make `JWT_SECRET_KEY` a new generated value, different from local.
-7. Keep `PAYMENT_PROVIDER=paystack` and use Paystack Test Mode. Set `PAYSTACK_SECRET_KEY` in Render. Add `DOJAH_APP_ID`, `DOJAH_SECRET_KEY`, `DOJAH_WEBHOOK_SECRET`, and `RESEND_API_KEY` only when testing those features.
+7. Keep `PAYMENT_PROVIDER=paystack` and use Paystack Test Mode. Set `PAYSTACK_SECRET_KEY` in Render. Add `DOJAH_APP_ID`, `DOJAH_SECRET_KEY` and `DOJAH_WEBHOOK_SECRET`. Add `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM` for email. Add `SCHEDULER_INTERVAL_SECONDS=300` and a random `SCHEDULER_TOKEN`.
 8. Save changes. Open **Events** → **Manual Deploy** → **Deploy latest commit**. Watch the build/runtime logs. The migration must finish before Uvicorn starts.
 
-`DATABASE_URL` and `JWT_SECRET_KEY` are required for production boot. Render links/generates them automatically in the Blueprint. The app normalizes `postgres://` and `postgresql://` to psycopg 3. On Render it sets `sslmode=require` (including for Render's self-signed internal TLS certificates). Prefer the Internal Database URL; Render documents it for services in the same region.
+`DATABASE_URL` and `JWT_SECRET_KEY` are required for production boot. Render links/generates them automatically in the Blueprint. The app normalizes `postgres://` and `postgresql://` to psycopg 3. An `sslmode` already in the URL is kept. Otherwise it uses `sslmode=require` for external `*.render.com` hosts and `sslmode=prefer` inside Render (TLS when the server offers it). Prefer the Internal Database URL; Render documents it for services in the same region.
 
 ## 4. Webhooks (Public URL Setup)
 
@@ -116,10 +116,10 @@ External providers cannot send webhooks to `http://127.0.0.1:8000`. You need a p
 - **Option B (Local tunnel):** Run `ngrok http 8000` or Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:8000`) while testing locally.
 
 Paste these URLs:
-- **HePaid Console** → **Products** → your product → **Webhooks** → **Add endpoint** (Mode: **Test**):  
-  `https://<your-domain>/api/v1/webhooks/payments/hepaid`
-- **Paystack** (if using fallback) → **Settings** → **API Keys & Webhooks** → **Test Webhook URL**:  
+- **Paystack** (the live provider; Test Mode on) → **Settings** → **API Keys & Webhooks** → **Test Webhook URL**:  
   `https://<your-domain>/api/v1/webhooks/payments/paystack`
+- **HePaid** (only if you switch `PAYMENT_PROVIDER=hepaid`) → Console → **Products** → your product → **Webhooks** → **Add endpoint** (Mode: **Test**):  
+  `https://<your-domain>/api/v1/webhooks/payments/hepaid`
 - **Dojah** → Sandbox webhook subscription (`service: "kyc_widget"`):  
   `https://<your-domain>/api/v1/webhooks/kyc/dojah`
 
@@ -144,8 +144,9 @@ Paste these URLs:
 
 ## 6. Deployment & Deliverables Still To Do By Hand
 
-1. After reviewing the local commit, push it with `git push origin main`. Do not push the local backup branch.
-2. In Render, use **Manual Deploy** → **Deploy latest commit**, then check build and runtime logs.
-3. After the first successful deploy, register provider webhook URLs as described above.
-4. Check deliverables: `README.md`, `docs/openapi.json`, `docs/postman_collection.json`, and `docs/tool_choice_writeup.md`.
-5. Record a 3–5 minute demo only after the actual provider test flow is confirmed.
+The service is live at https://paysplit-backend-viej.onrender.com. Remaining manual steps:
+1. Ask Paystack support to enable **Dedicated NUBAN (dedicated virtual accounts)** in test mode. Until then, provisioning returns 502 "Dedicated NUBAN is not available for your business".
+2. Set the Paystack Test Webhook URL as shown above.
+3. Add the SMTP variables on Render if they are not set yet, then redeploy.
+4. Optional: add a free cron job (for example cron-job.org) calling `POST /api/v1/internal/scheduler/run` with the header `X-Scheduler-Token`.
+5. Record the 3–5 minute demo using [demo-script.md](demo-script.md).

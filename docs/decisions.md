@@ -11,9 +11,10 @@
 - **Decision:** All implementation happens on feature/task branches, never on `main`. Each roadmap task gets its own branch (starting with `chore/project-setup`), committed locally only—no merges and no pushes.
 - **Rationale:** Keeps `main` clean, isolates each task's diff for review, and matches the assessment's manual-push workflow.
 
-### D-02: Payment Provider Strategy (HePaid default; Paystack fallback)
-- **Decision:** Use HePaid (the gateway named in the assessment brief) as the default. Its test sandbox creates NGN virtual accounts when sent a BVN/NIN, which the user re-enters at provisioning; it must match the KYC hash and is never stored. Paystack Test Mode stays available behind the same port.
-- **Rationale:** Real sandbox calls (2026-12-12) confirmed virtual-account creation. Test deposits and transfer settlement are still unconfirmed and are not claimed.
+### D-02: Payment Provider Strategy (Paystack live; HePaid adapter kept)
+- **Decision:** Run Paystack Test Mode on the live deployment (`PAYMENT_PROVIDER=paystack`). The HePaid adapter (the brief's suggested gateway) stays fully implemented behind the same port.
+- **Rationale:** HePaid's test sandbox does create NGN virtual accounts. The user re-enters the KYC-verified BVN/NIN at provisioning; it is checked against the stored hash, forwarded once, and never stored. However, the HePaid webhook signing secret could not be obtained from its console, and without it pay-in webhooks cannot be verified. Paystack signs webhooks with the secret key itself.
+- **Known blocker:** Paystack returns "Dedicated NUBAN is not available for your business" for dedicated accounts until it enables the feature for the account. This is documented, not hidden. Switching providers is one environment variable.
 
 ### D-03: Split Trigger & Scheduler Role
 - **Decision:** Each confirmed pay-in webhook triggers **one** split execution for that specific incoming credit, idempotent on the provider transaction reference. No once-per-month guard; a configurable minimum salary amount is supported. A background scheduler acts as a safety net: it picks up confirmed-but-unprocessed credits (missed webhooks/runs) and reconciles pending transfers, never double-running for the same credit.
@@ -45,14 +46,14 @@
 
 | Area | Choice | Rationale |
 | --- | --- | --- |
-| **Language & Framework** | Python 3.11+ & FastAPI | Fast development, strict Pydantic v2 validation, automatic OpenAPI 3.1 spec (required deliverable), async-ready HTTP clients. |
+| **Language & Framework** | Python 3.12 & FastAPI | Fast development, strict Pydantic v2 validation, automatic OpenAPI 3.1 spec (required deliverable), async-ready HTTP clients. |
 | **Database & ORM** | PostgreSQL + SQLAlchemy 2.0 + Alembic | ACID transactions, `SELECT ... FOR UPDATE` row locking, partial/unique constraints for idempotency, clean schema migrations. |
-| **Testing** | Pytest + `httpx` | Fast unit and integration testing against a real PostgreSQL test database. |
+| **Testing** | Pytest + `httpx` | SQLite by default for speed; the same suite runs on real PostgreSQL via `TEST_DATABASE_URL`. |
 | **KYC Sandbox** | Dojah (`sandbox.dojah.io`) | Free Nigerian sandbox supporting BVN, NIN, liveness/selfie, and HMAC-SHA256 webhooks (`x-dojah-signature`). |
-| **Payment Sandbox** | HePaid test mode by default; Paystack fallback | HePaid test virtual accounts verified; deposits and settlement unconfirmed. |
-| **Transactional Email** | Resend (`api.resend.com`) | Free tier (3,000/mo, 100/day) with immediate API access and simple REST API. |
+| **Payment Sandbox** | Paystack test mode (live); HePaid adapter available | Paystack signs webhooks with its key. HePaid needs a console-issued webhook secret that could not be obtained. |
+| **Transactional Email** | ZeptoMail SMTP (live) or Resend | SMTP via the standard library (no new dependency) delivers to any address; Resend without a verified domain only reaches the owner. |
 | **Hosting & DB** | Render (Web Service + PostgreSQL) | Free tier supports Python/FastAPI and managed PostgreSQL with zero credit card required for assessment demo. |
-| **Rate Limiting** | `slowapi` (or lightweight Redis/in-memory limiter) | Protects auth, email-resend, and webhook/sensitive endpoints; exact dependency will be confirmed before adding. |
+| **Rate Limiting** | In-memory sliding window (no dependency) | Per client IP (taken from the proxy-appended entry) on auth, KYC and money endpoints. A single Render instance makes in-memory state sufficient. |
 
 ### D-10: Deployment hardening (2026-12-12)
 - Migrations seed `created_at` explicitly, and each revision creates only its own tables. Both bugs crashed Render's `alembic upgrade head` and were invisible on SQLite.

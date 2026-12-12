@@ -1,6 +1,17 @@
 # PaySplit Backend — Database & Double-Entry Ledger Design
 
-**Database:** PostgreSQL 15+  
+**Database:** PostgreSQL 14+ (tested on 19 locally and on Render's managed PostgreSQL). Tests also run on SQLite, where PostgreSQL-only features (triggers, advisory locks) are skipped or emulated.  
+**Migrations:** Alembic, run on every deploy (`alembic upgrade head`):
+
+| Revision | Contents |
+|---|---|
+| `0001_initial_schema` | All core tables, enums, check constraints, partial unique indexes; seeds the three system ledger accounts and `kyc_tier_limits` (tier 0 and tier 1) |
+| `0002_notifications` | `notifications` table + index `ix_notifications_user_created (user_id, created_at)` |
+| `0003_ledger_immutability` | PL/pgSQL function `paysplit_block_ledger_mutation` + `BEFORE UPDATE OR DELETE` triggers `ledger_entries_immutable` and `ledger_transactions_immutable` |
+
+Every migration has a working `downgrade`. Upgrade → downgrade → upgrade and offline `--sql` generation are tested.
+
+
 **Money rule:** All monetary amounts are stored as `BIGINT` in minor units (`kobo`, `1 NGN = 100 kobo`). No `FLOAT` or `NUMERIC` money columns. Currency (`NGN`) is always explicit.
 
 ---
@@ -40,7 +51,31 @@ Groups balanced `ledger_entries` into an atomic financial event.
 ### Balance Derivation & Invariants
 - **Account balance:** `SUM(CASE WHEN direction = 'credit' THEN amount_kobo ELSE -amount_kobo END)` for `user_salary_collection` and `user_wallet` (liability/credit-normal accounts).
 - **Zero-sum invariant:** For every `ledger_transaction_id`, `SUM(debits) == SUM(credits)` (enforced in `ledger_service` inside the DB transaction and verified by tests).
-- **Immutability:** `ledger_entries` are never updated or deleted; reversals/refunds create a new `ledger_transaction` with opposite `direction` entries.
+- **Immutability:** `ledger_entries` and `ledger_transactions` are never updated or deleted. Two layers enforce it: an ORM event guard that raises `LedgerImmutableError`, and the migration-0003 database trigger, which also stops raw SQL. Reversals create a new `ledger_transaction` with opposite entries.
+
+### Postings per flow
+
+| `tx_type` | Debit | Credit | Created by |
+|---|---|---|---|
+| `salary_payin` | `system_payin_clearing` | `user_salary_collection` | Confirmed pay-in webhook |
+| `wallet_allocation` | `user_salary_collection` | `user_wallet` | Split item to a wallet |
+| `payout_reserve` | `user_salary_collection` | `system_payout_clearing` | Split item to a beneficiary, before calling the provider |
+| `payout_settle` | `system_payout_clearing` | `system_external_settled` | Transfer confirmed `success` |
+| `payout_reversal` | `system_payout_clearing` | `user_salary_collection` | Transfer `failed` / reversed |
+| `wallet_to_salary` | `user_wallet` | `user_salary_collection` | `POST /wallets/{id}/move-to-salary` |
+
+Because a beneficiary payout is reserved first, money in flight is never counted as available. A failed payout always returns to the collection account.
+
+### Worked example (₦600,000 salary, rules from the brief)
+
+| Ledger transaction | Entries | Collection balance after |
+|---|---|---|
+| `salary_payin` 60,000,000 | Dr payin_clearing / Cr collection | 60,000,000 |
+| `wallet_allocation` 6,000,000 (10% tithe) | Dr collection / Cr tithe wallet | 54,000,000 |
+| `payout_reserve` 10,000,000 (Mum) | Dr collection / Cr payout_clearing | 44,000,000 |
+| `payout_reserve` 5,000,000 (Brother) | Dr collection / Cr payout_clearing | 39,000,000 |
+| `wallet_allocation` 20,000,000 (Savings) | Dr collection / Cr savings wallet | 19,000,000 (remainder) |
+| `payout_settle` ×2 on success webhooks | Dr payout_clearing / Cr external_settled | 19,000,000 |
 
 ---
 
@@ -99,4 +134,33 @@ Groups balanced `ledger_entries` into an atomic financial event.
 - **Constraint:** `UNIQUE(provider, event_id)`.
 
 ### `audit_logs`
-- `id` (UUID PK), `actor_user_id` (UUID nullable), `action` (VARCHAR(64) — e.g., `auth.login`, `kyc.submitted`, `rule.created`, `split.executed`, `transfer.initiated`), `resource_type` (VARCHAR(64)), `resource_id` (UUID nullable), `ip_address` (VARCHAR(45)), `details_json` (JSONB — masked, no secrets/PII), `created_at`.
+- `id` (UUID PK), `actor_user_id` (UUID nullable), `action` (VARCHAR(64), e.g. `auth.login`, `kyc.submitted`, `rule.created`, `split.executed`, `transfer.initiated`, `profile.data_exported`), `resource_type` (VARCHAR(64)), `resource_id` (UUID nullable), `ip_address` (VARCHAR(45)), `details_json` (JSONB, masked, no secrets or PII), `created_at`.
+
+### `notifications` (migration 0002)
+- `id` (UUID PK), `user_id` (FK → `users.id`, `ON DELETE CASCADE`), `type` (VARCHAR(50), e.g. `split.executed`, `transfer.failed`, `kyc.approved`, `kyc.rejected`, `security.login`), `title` (VARCHAR(200)), `body` (VARCHAR(1000)), `read_at` (TIMESTAMPTZ nullable), `created_at`.
+- **Index:** `ix_notifications_user_created (user_id, created_at)`.
+
+---
+
+## 4. Seed data (migration 0001)
+
+| Table | Rows |
+|---|---|
+| `ledger_accounts` | One each of `system_payin_clearing`, `system_payout_clearing`, `system_external_settled` (no `user_id`) |
+| `kyc_tier_limits` | Tier 0: limits 0/0, no virtual account, no disbursement. Tier 1: per transfer 100,000,000 kobo (₦1,000,000), daily 500,000,000 kobo (₦5,000,000), virtual account and disbursement allowed |
+
+---
+
+## 5. Where each guarantee lives
+
+| Guarantee | Database mechanism | Application mechanism |
+|---|---|---|
+| One split per salary credit | Partial unique `split_executions(incoming_credit_id)` | Row lock on the credit; scheduler advisory lock |
+| No double credit | `UNIQUE(provider, provider_tx_ref)` on `incoming_credits` | `already_credited` response |
+| Duplicate webhook harmless | `UNIQUE(provider, event_id)` on `webhook_events` | `already_processed` response |
+| No double payout | `UNIQUE(idempotency_key)` on `transfers` | Key sent to provider; reconcile before retry |
+| Ledger postings happen once | `UNIQUE(idempotency_key)` on `ledger_transactions` | Reposting returns the existing transaction |
+| No concurrent over-allocation | `SELECT … FOR UPDATE` on the collection ledger account | Remaining funds tracked within the lock |
+| Ledger append-only | Trigger (0003) | ORM guard |
+| Valid rules | Check constraints (XOR destination, method, priority 1–10), partial unique per destination | Percentage total ≤ 100%, KYC to activate |
+| Positive amounts | `CHECK (amount_kobo > 0)` on entries, credits, transfers | Pydantic `gt=0` |

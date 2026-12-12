@@ -1,105 +1,151 @@
-# PaySplit-Backend
+# PaySplit Backend
 
-API for automated salary splitting (Nigeria). A verified user receives a dedicated virtual salary collection account; confirmed pay-ins trigger deterministic split rules across internal double-entry **Wallets** and external **Beneficiaries**, with full auditability, idempotent payouts, reconciliation, JSON receipts, and CSV statements.
+PaySplit automatically splits a salary. Each user gets a dedicated **collection account**. When salary lands there, the user's **split rules** send fixed amounts or percentages to internal savings **wallets** or to external **beneficiaries** (bank transfers). Every kobo is recorded in a double-entry ledger, payouts are safe to retry, and statuses are reconciled with the provider.
 
-## Architecture Overview
+This repo is the **API only**; web and mobile apps consume it. It was built for the Talent Nation Backend Engineer assessment, with correctness and security first.
 
-- **API Layer (`app/api/v1/`):** FastAPI routers for Auth, Profile & KYC, Salary Account, Wallets, Beneficiaries, Split Rules & Preview, Split Executions (`Run Now`), Transfers & Reconciliation, Dashboard, Transactions/Receipts/CSV, Webhooks, and env-gated Sandbox Simulation.
-- **Core Services (`app/services/`):** Vendor-independent `LedgerService` (double-entry, `BIGINT` kobo), `SplitMath` + `SplitEngine`, `TransferService`, `PayInService`, `KycService`, `WalletService`, `BeneficiaryService`, `StatementService`, and `AuditService`.
-- **Provider Ports & Adapters (`app/ports/`, `app/adapters/`):**
-  - `PaymentProvider` -> `HePaidAdapter` (default; test virtual accounts verified) / `PaystackAdapter` (fallback)
-  - `VerificationProvider` -> `RegionKycRouter` -> `DojahAdapter` (`NG`: BVN or NIN + liveness)
-  - `EmailProvider` -> `ResendAdapter`
-- **Safety-Net Worker (`app/workers/scheduler.py`):** Recovers confirmed unsplit credits and reconciles stale pending transfers.
-
-## Local Setup
-
-```bash
-python -m venv .venv
-# Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
-python -m pip install --default-timeout=60 -r requirements-dev.txt
-cp .env.example .env
-```
-
-Update `.env` with your PostgreSQL `DATABASE_URL`, `JWT_SECRET_KEY`, and sandbox credentials (`PAYMENT_PROVIDER=paystack` with `PAYSTACK_SECRET_KEY`, `DOJAH_*`, and optionally `RESEND_API_KEY`). Do not use live provider keys for testing.
-
-Run database migrations:
-
-```bash
-alembic upgrade head
-```
-
-## Run API & Exercise Endpoints
-
-```bash
-uvicorn app.main:app --reload
-```
-
-- Health check (with DB probe): `GET http://127.0.0.1:8000/health`
-- Interactive OpenAPI docs: `GET http://127.0.0.1:8000/docs`
-- Exported OpenAPI spec: [docs/openapi.json](docs/openapi.json) (`python -m scripts.export_openapi`)
-- Postman collection: [docs/postman_collection.json](docs/postman_collection.json)
-- Tool-choice writeup: [docs/tool_choice_writeup.md](docs/tool_choice_writeup.md)
-
-New in this version: in-app notifications (`GET /api/v1/notifications`, mark read), and
-`POST /api/v1/salary-account/provision` taking `{"id_type": "bvn", "id_number": "..."}` for HePaid.
-That number must match the identity verified at KYC and is never stored.
-A demo walkthrough is in [docs/demo-script.md](docs/demo-script.md).
-
-### Sandbox Test Flow
-
-```bash
-# 1. Health check
-curl http://127.0.0.1:8000/health
-
-# 2. Register & login
-curl -X POST http://127.0.0.1:8000/api/v1/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"first_name":"Ada","last_name":"Lovelace","email":"ada@example.com","password":"Password123!","confirm_password":"Password123!"}'
-
-# 3. Optional provider sandbox check; this can create provider-side test records.
-python -m scripts.smoke_payment
-```
-
-The sandbox simulate-pay-in endpoint is available only when
-`ENABLE_SANDBOX_SIMULATION=true` outside production. It calls the selected
-provider's simulation operation; neither HePaid nor Paystack offers one, so it
-returns 502. It is not a deposit. HePaid test-mode virtual accounts were
-verified against the real sandbox. How to deposit into one and whether test
-transfers settle are not documented, and are unconfirmed.
-
-## Run Tests
-
-```bash
-python -m pip install -r requirements-dev.txt
-pytest -q --tb=short
-```
-
-## Deploy to Render (Free Tier)
-
-[render.yaml](render.yaml) defines a free web service and a free PostgreSQL database, both in Frankfurt.
-
-| Setting | Value |
+| | |
 |---|---|
-| Python | 3.12.10 (`.python-version`; Render otherwise picks 3.14) |
-| Build command | `pip install -r requirements.txt` |
-| Start command | `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
-| Health check path | `/health` (returns 503 when the database is unreachable) |
+| **Live API** | https://paysplit-backend-viej.onrender.com |
+| **Swagger UI** | https://paysplit-backend-viej.onrender.com/docs |
+| **OpenAPI / Postman** | [docs/openapi.json](docs/openapi.json) · [docs/postman_collection.json](docs/postman_collection.json) (54 requests, live URL preset) |
+| **Tool-choice writeup / demo script** | [docs/tool_choice_writeup.md](docs/tool_choice_writeup.md) · [docs/demo-script.md](docs/demo-script.md) |
 
-Only `DATABASE_URL` and `JWT_SECRET_KEY` are required to boot; each fails with a one-line error naming it.
-On Render, `DATABASE_URL` must be the database's **Internal Database URL**. The app switches it to
-psycopg 3 and uses TLS when offered (`sslmode=prefer`; `require` for external `*.render.com` hosts).
-Provider keys are optional at boot; a feature whose key is missing returns a clear error instead.
+> Render's free tier sleeps when idle. The first request after a pause can take up to a minute.
 
-**Pay-cycle scheduler.** Splits run as soon as a signed pay-in webhook arrives, and on `POST /api/v1/splits/run-now`.
-A backstop loop (`SCHEDULER_INTERVAL_SECONDS=300`) splits any confirmed credit that was missed and reconciles stale
-transfers. Render's free instance sleeps when idle, so also point a free cron service (for example cron-job.org) at
-`POST /api/v1/internal/scheduler/run` with the header `X-Scheduler-Token: <SCHEDULER_TOKEN>`. A database lock plus a
-unique constraint per credit mean a split never runs twice.
+## Features
 
-**Webhooks.** After the first successful deploy, add `https://<service>.onrender.com/api/v1/webhooks/payments/hepaid`
-in the HePaid console (Products, then Webhooks, then Add endpoint, mode Test), then set the `whsec_` value as `HEPAID_WEBHOOK_SECRET`.
-Signatures are checked over the raw request body.
+- **Auth:** register, email verification, JWT access tokens with rotating refresh tokens, password reset.
+- **KYC:** BVN/NIN through Dojah's sandbox plus liveness. Money can't move until KYC is approved, and tiered limits apply.
+- **Accounts and destinations:** a collection account from the payment provider, savings wallets, and beneficiaries whose bank names are checked with the provider.
+- **Split rules:** fixed or percentage, priority 1–10, preview before saving, automatic split on pay-in, and a manual "run now".
+- **Payouts:** idempotent transfers, signed webhooks, reconciliation, and safe retry.
+- **Scheduler:** recovers missed splits and reconciles stale transfers; it never double-runs.
+- **History:** dashboard, transactions, receipts, CSV statement, in-app notifications, transactional emails, and a personal data export.
 
-Run the tests against a disposable PostgreSQL database with `TEST_DATABASE_URL=postgresql://... pytest`.
+## How it works
+
+```
+Provider ──signed webhook──► verify signature ─► store event (dedupe) ─► incoming credit (dedupe)
+        ─► ledger: salary_payin ─► SplitEngine (locked, one run per credit)
+              wallet rule      → ledger move (instant)
+              beneficiary rule → reserve in ledger → provider transfer (idempotency key)
+              not enough funds → rule skipped, requested vs available recorded
+        ─► remainder stays in the collection account ─► notification + email
+```
+
+The code is layered: **routers** (`app/api/v1`), then **services** (business logic), then **ports** (interfaces), then **adapters** (Paystack, HePaid, Dojah, SMTP, Resend). The core never imports a provider, so switching provider is a configuration change.
+
+**Money rules**
+- All amounts are integer **kobo**; there are no floats. Percentages are stored in basis points.
+- The double-entry ledger is balanced on every posting. Balances are calculated from the entries, never stored.
+- Ledger rows are immutable: an ORM guard and a PostgreSQL trigger both block changes. Corrections are new reversing entries.
+- **Rule order:** priority ascending, then the earlier-created rule.
+- **Percentages:** calculated on the original salary and rounded **down** to the kobo, so a split never exceeds the funds.
+- **Insufficient funds:** the rule is skipped entirely and the split continues.
+- **Over-allocation:** active percentages above 100% are rejected, and only one rule is allowed per destination.
+
+**Never paying twice or splitting twice:**
+- unique webhook event ids;
+- unique provider transaction references;
+- a unique split per credit;
+- unique transfer idempotency keys;
+- row locks;
+- a scheduler advisory lock.
+
+A retry always asks the provider for the real status first.
+
+More detail: [architecture](docs/architecture.md) · [database and ledger](docs/database.md) · [providers](docs/providers.md) · [decisions](docs/decisions.md).
+
+## API overview
+
+All routes are under `/api/v1`. Full schemas are in `/docs`.
+
+| Area | Endpoints | Access |
+|---|---|---|
+| Auth | `auth/register`, `verify-email`, `resend-verification`, `login`, `refresh`, `forgot-password`, `reset-password`, `me` | public / token |
+| Profile & KYC | `profile` (GET/PATCH), `profile/export`, `kyc/start`, `kyc/status` | verified email |
+| Collection account | `salary-account`, `salary-account/provision`, `salary-account/expected-date` | verified; provision needs KYC |
+| Wallets | `wallets` CRUD, `wallets/{id}/move-to-salary` | verified; move needs KYC |
+| Beneficiaries | `beneficiaries` CRUD | verified |
+| Split rules | `split-rules` CRUD, `preview`, `activate`, `pause` | verified; activate needs KYC |
+| Splits & transfers | `splits`, `splits/run-now`, `transfers`, `transfers/{id}/reconcile`, `transfers/{id}/retry` | verified; actions need KYC |
+| Reporting | `dashboard`, `transactions`, `transactions/{id}/receipt`, `statements/export.csv`, `notifications` | verified |
+| Webhooks | `webhooks/payments/{provider}`, `webhooks/kyc/dojah` | provider signature |
+| Internal | `internal/scheduler/run` | `X-Scheduler-Token` header |
+
+Errors use `{"detail": "..."}`. Status codes: 401 for a bad token or signature, 403 when email or KYC isn't verified, 404 when a resource is missing or belongs to someone else, 422 for invalid input, 429 when rate-limited, and 502 for a provider error.
+
+## Security
+
+- Every protected route checks the token, and every lookup is filtered by owner.
+- All input is validated with Pydantic.
+- Auth and money endpoints are rate-limited per IP.
+- Passwords are hashed with scrypt; tokens are stored hashed.
+- BVN/NIN is stored only masked and hashed; logs redact secrets and IDs.
+- An audit log records logins, KYC, rule changes, transfers and exports.
+- Secrets live only in environment variables.
+- In production the app refuses to start without a valid `DATABASE_URL` and a strong `JWT_SECRET_KEY`.
+
+## Providers (sandbox / test mode only)
+
+| Need | Provider | Status |
+|---|---|---|
+| Payments | **Paystack** (live) | Key and signed webhooks work. Dedicated accounts are pending: Paystack must enable "Dedicated NUBAN" for the account |
+| Payments (alternative) | HePaid | Adapter done and virtual account verified. Not used live because the webhook secret was unavailable |
+| KYC | Dojah sandbox | BVN/NIN verified |
+| Email | ZeptoMail SMTP | Real delivery verified (Resend also supported) |
+| Hosting | Render web service + PostgreSQL | Live |
+
+## Run locally
+
+Requires Python 3.12 and PostgreSQL 14+.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1              # macOS/Linux: source .venv/bin/activate
+pip install -r requirements-dev.txt
+copy .env.example .env                    # then edit .env
+alembic upgrade head
+uvicorn app.main:app --reload             # open http://127.0.0.1:8000/docs
+```
+
+Key settings in `.env` (the full list with defaults is in [.env.example](.env.example)):
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL URL; required |
+| `JWT_SECRET_KEY` | Random value, 32+ characters; required |
+| `PAYMENT_PROVIDER`, `PAYSTACK_SECRET_KEY` | Payments (`paystack` or `hepaid`) |
+| `DOJAH_APP_ID`, `DOJAH_SECRET_KEY` | KYC |
+| `EMAIL_PROVIDER=smtp`, `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM` | Email |
+| `SCHEDULER_INTERVAL_SECONDS`, `SCHEDULER_TOKEN` | Scheduler loop and cron trigger |
+
+Missing provider keys don't stop the app; that feature returns a clear error instead.
+
+## Tests
+
+```bash
+pytest -q --tb=short                                   # 73 tests, SQLite, no network
+TEST_DATABASE_URL=postgresql://... pytest -q           # same suite on a throwaway PostgreSQL DB
+```
+
+The suite covers split math and rounding, the ledger, idempotency, webhooks, retry and reconciliation, the scheduler, auth and permissions, KYC gating, adapters, migrations, and checks that the docs match the API. See [docs/testing.md](docs/testing.md).
+
+## Deploy (Render)
+
+[render.yaml](render.yaml) defines a free web service and a PostgreSQL database.
+
+- **Python:** 3.12.10, pinned via `.python-version`.
+- **Start command:** `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
+- **Health check:** `/health`.
+
+Set the variables above in Render's **Environment**, using the database's Internal URL. Then point Paystack's **Test Webhook URL** at `https://<service>.onrender.com/api/v1/webhooks/payments/paystack`. Step-by-step setup: [docs/manual-setup.md](docs/manual-setup.md).
+
+## Known limitations
+
+- Live collection accounts wait on Paystack enabling dedicated accounts. The sandboxes also have no API to simulate a deposit.
+- Not built: monthly summary email, upcoming-split reminder, PDF statements (CSV exists), Sentry.
+- Rate limiting is in memory, which is fine for a single instance.
+
+Current status and next steps: [docs/progress.md](docs/progress.md).

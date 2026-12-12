@@ -1,183 +1,1577 @@
 {
   "info": {
     "name": "PaySplit Backend API",
-    "_postman_id": "a6f74e8e-0a1b-4c5d-9e2a-111111111111",
-    "description": "End-to-end Postman collection for PaySplit Backend (Auth, KYC, Virtual Account, Wallets, Beneficiaries, Split Rules, Pay-In, Transfers, Dashboard, Receipts & CSV Statements).",
+    "description": "Generated from the OpenAPI schema (python -m scripts.export_postman). Run 'Log in' first; it stores the access token. Amounts are integer kobo.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
   "variable": [
-    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
-    { "key": "accessToken", "value": "" },
-    { "key": "walletId", "value": "" },
-    { "key": "beneficiaryId", "value": "" },
-    { "key": "txId", "value": "" }
+    {
+      "key": "baseUrl",
+      "value": "https://paysplit-backend-viej.onrender.com"
+    },
+    {
+      "key": "paymentProvider",
+      "value": "paystack"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "walletId",
+      "value": ""
+    },
+    {
+      "key": "beneficiaryId",
+      "value": ""
+    },
+    {
+      "key": "ruleId",
+      "value": ""
+    },
+    {
+      "key": "splitId",
+      "value": ""
+    },
+    {
+      "key": "transferId",
+      "value": ""
+    },
+    {
+      "key": "txId",
+      "value": ""
+    },
+    {
+      "key": "notificationId",
+      "value": ""
+    }
   ],
   "item": [
     {
-      "name": "1. Health Check",
-      "request": { "method": "GET", "url": "{{baseUrl}}/health" }
-    },
-    {
-      "name": "2. Register",
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "url": "{{baseUrl}}/api/v1/auth/register",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"first_name\": \"Ada\",\n  \"last_name\": \"Lovelace\",\n  \"email\": \"ada@example.com\",\n  \"password\": \"Password123!\",\n  \"confirm_password\": \"Password123!\"\n}"
+      "name": "health",
+      "item": [
+        {
+          "name": "Service and database health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Verify service liveness and database connectivity.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
         }
-      }
+      ]
     },
     {
-      "name": "3. Verify Email",
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "url": "{{baseUrl}}/api/v1/auth/verify-email",
-        "body": { "mode": "raw", "raw": "{\n  \"token\": \"PASTE_EMAIL_TOKEN\"\n}" }
-      }
-    },
-    {
-      "name": "4. Login",
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "url": "{{baseUrl}}/api/v1/auth/login",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"ada@example.com\",\n  \"password\": \"Password123!\"\n}"
+      "name": "auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Ada\",\n  \"last_name\": \"Obi\",\n  \"email\": \"ada@example.com\",\n  \"password\": \"Password123!\",\n  \"confirm_password\": \"Password123!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Verify Email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "verify-email"
+              ]
+            },
+            "description": "Verify Email",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"paste-token-from-email\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Resend Verification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/resend-verification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "resend-verification"
+              ]
+            },
+            "description": "Resend Verification",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ada@example.com\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ada@example.com\",\n  \"password\": \"Password123!\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.access_token) { pm.collectionVariables.set('accessToken', body.access_token); }",
+                  "if (body && body.refresh_token) { pm.collectionVariables.set('refreshToken', body.refresh_token); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "Refresh Token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.access_token) { pm.collectionVariables.set('accessToken', body.access_token); }",
+                  "if (body && body.refresh_token) { pm.collectionVariables.set('refreshToken', body.refresh_token); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/forgot-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "forgot-password"
+              ]
+            },
+            "description": "Forgot Password",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ada@example.com\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "reset-password"
+              ]
+            },
+            "description": "Reset Password",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"paste-token-from-email\",\n  \"new_password\": \"NewPassword123!\",\n  \"confirm_password\": \"Password123!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Get Me"
+          }
         }
-      }
+      ]
     },
     {
-      "name": "5. Update Profile (NG)",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
-          { "key": "Content-Type", "value": "application/json" }
-        ],
-        "url": "{{baseUrl}}/api/v1/profile",
-        "body": { "mode": "raw", "raw": "{\n  \"country\": \"NG\",\n  \"phone_number\": \"08012345678\"\n}" }
-      }
-    },
-    {
-      "name": "6. Start KYC (BVN)",
-      "request": {
-        "method": "POST",
-        "header": [
-          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
-          { "key": "Content-Type", "value": "application/json" }
-        ],
-        "url": "{{baseUrl}}/api/v1/kyc/start",
-        "body": { "mode": "raw", "raw": "{\n  \"id_type\": \"bvn\",\n  \"id_number\": \"22222222222\"\n}" }
-      }
-    },
-    {
-      "name": "7. Provision Salary Account (post-KYC)",
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
-        "url": "{{baseUrl}}/api/v1/salary-account/provision"
-      }
-    },
-    {
-      "name": "8. Create Wallet",
-      "request": {
-        "method": "POST",
-        "header": [
-          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
-          { "key": "Content-Type", "value": "application/json" }
-        ],
-        "url": "{{baseUrl}}/api/v1/wallets",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"Emergency Savings\",\n  \"category\": \"emergency\",\n  \"target_amount_kobo\": 20000000\n}"
+      "name": "profile-kyc",
+      "item": [
+        {
+          "name": "Get Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profile"
+              ]
+            },
+            "description": "Get Profile"
+          }
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profile"
+              ]
+            },
+            "description": "Update Profile",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country\": \"NG\",\n  \"phone_number\": \"08012345678\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Start Kyc",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/kyc/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "kyc",
+                "start"
+              ]
+            },
+            "description": "Start Kyc",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_type\": \"bvn\",\n  \"id_number\": \"22222222222\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Kyc Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/kyc/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "kyc",
+                "status"
+              ]
+            },
+            "description": "Get Kyc Status"
+          }
+        },
+        {
+          "name": "Download all personal data as JSON (identifiers masked)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profile",
+                "export"
+              ]
+            },
+            "description": "Download all personal data as JSON (identifiers masked)"
+          }
         }
-      }
+      ]
     },
     {
-      "name": "9. Create Beneficiary",
-      "request": {
-        "method": "POST",
-        "header": [
-          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
-          { "key": "Content-Type", "value": "application/json" }
-        ],
-        "url": "{{baseUrl}}/api/v1/beneficiaries",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"Mum\",\n  \"category\": \"family\",\n  \"bank_code\": \"058\",\n  \"bank_name\": \"GTBank\",\n  \"account_number\": \"0123456789\"\n}"
+      "name": "dashboard",
+      "item": [
+        {
+          "name": "Get Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dashboard"
+              ]
+            },
+            "description": "Get Dashboard"
+          }
         }
-      }
+      ]
     },
     {
-      "name": "10. Create Split Rule",
-      "request": {
-        "method": "POST",
-        "header": [
-          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
-          { "key": "Content-Type", "value": "application/json" }
-        ],
-        "url": "{{baseUrl}}/api/v1/split-rules",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"Save 20%\",\n  \"destination_type\": \"wallet\",\n  \"wallet_id\": \"{{walletId}}\",\n  \"allocation_method\": \"percentage\",\n  \"percentage_bps\": 2000,\n  \"priority\": 1,\n  \"activate\": true\n}"
+      "name": "salary-account",
+      "item": [
+        {
+          "name": "Provision Salary Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/salary-account/provision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "salary-account",
+                "provision"
+              ]
+            },
+            "description": "Open the user's salary collection account.\n\nWith HePaid, send the BVN or NIN that passed KYC; it goes to the provider\nonce and is never stored. Other providers ignore the body.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_type\": \"bvn\",\n  \"id_number\": \"22222222222\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Salary Account",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/salary-account",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "salary-account"
+              ]
+            },
+            "description": "Get Salary Account"
+          }
+        },
+        {
+          "name": "Set Expected Salary Date",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/salary-account/expected-date",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "salary-account",
+                "expected-date"
+              ]
+            },
+            "description": "Set Expected Salary Date",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expected_salary_day\": 25\n}"
+            }
+          }
         }
-      }
+      ]
     },
     {
-      "name": "11. Preview Split",
-      "request": {
-        "method": "POST",
-        "header": [
-          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
-          { "key": "Content-Type", "value": "application/json" }
-        ],
-        "url": "{{baseUrl}}/api/v1/split-rules/preview",
-        "body": { "mode": "raw", "raw": "{\n  \"salary_amount_kobo\": 60000000\n}" }
-      }
+      "name": "wallets",
+      "item": [
+        {
+          "name": "List Wallets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallets"
+              ]
+            },
+            "description": "List Wallets"
+          }
+        },
+        {
+          "name": "Create Wallet",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallets"
+              ]
+            },
+            "description": "Create Wallet",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Savings\",\n  \"category\": \"savings\",\n  \"target_amount_kobo\": 1,\n  \"description\": \"<description>\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.id) { pm.collectionVariables.set('walletId', body.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Wallet Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallets/{{walletId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallets",
+                "{{walletId}}"
+              ]
+            },
+            "description": "Get Wallet Detail"
+          }
+        },
+        {
+          "name": "Update Wallet",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallets/{{walletId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallets",
+                "{{walletId}}"
+              ]
+            },
+            "description": "Update Wallet",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Savings\",\n  \"category\": \"savings\",\n  \"target_amount_kobo\": 1,\n  \"clear_target\": false,\n  \"description\": \"<description>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete Wallet",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallets/{{walletId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallets",
+                "{{walletId}}"
+              ]
+            },
+            "description": "Delete Wallet"
+          }
+        },
+        {
+          "name": "Move Wallet To Salary",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallets/{{walletId}}/move-to-salary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallets",
+                "{{walletId}}",
+                "move-to-salary"
+              ]
+            },
+            "description": "Move Wallet To Salary",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount_kobo\": 5000000,\n  \"idempotency_key\": \"<idempotency_key>\"\n}"
+            }
+          }
+        }
+      ]
     },
     {
-      "name": "12. Run Split Now",
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
-        "url": "{{baseUrl}}/api/v1/splits/run-now"
-      }
+      "name": "beneficiaries",
+      "item": [
+        {
+          "name": "List Beneficiaries",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/beneficiaries",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "beneficiaries"
+              ]
+            },
+            "description": "List Beneficiaries"
+          }
+        },
+        {
+          "name": "Create Beneficiary",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/beneficiaries",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "beneficiaries"
+              ]
+            },
+            "description": "Create Beneficiary",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mum\",\n  \"category\": \"family\",\n  \"bank_code\": \"058\",\n  \"bank_name\": \"GTBank\",\n  \"account_number\": \"0123456789\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.id) { pm.collectionVariables.set('beneficiaryId', body.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Beneficiary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/beneficiaries/{{beneficiaryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "beneficiaries",
+                "{{beneficiaryId}}"
+              ]
+            },
+            "description": "Get Beneficiary"
+          }
+        },
+        {
+          "name": "Update Beneficiary",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/beneficiaries/{{beneficiaryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "beneficiaries",
+                "{{beneficiaryId}}"
+              ]
+            },
+            "description": "Update Beneficiary",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Savings\",\n  \"category\": \"family\",\n  \"bank_code\": \"058\",\n  \"bank_name\": \"GTBank\",\n  \"account_number\": \"0123456789\",\n  \"narration\": \"<narration>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete Beneficiary",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/beneficiaries/{{beneficiaryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "beneficiaries",
+                "{{beneficiaryId}}"
+              ]
+            },
+            "description": "Delete Beneficiary"
+          }
+        }
+      ]
     },
     {
-      "name": "13. Dashboard",
-      "request": {
-        "method": "GET",
-        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
-        "url": "{{baseUrl}}/api/v1/dashboard"
-      }
+      "name": "split-rules",
+      "item": [
+        {
+          "name": "Create Rule",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/split-rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "split-rules"
+              ]
+            },
+            "description": "Create Rule",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Save 10%\",\n  \"destination_type\": \"wallet\",\n  \"wallet_id\": \"{{walletId}}\",\n  \"allocation_method\": \"percentage\",\n  \"percentage_bps\": 1000,\n  \"priority\": 1,\n  \"activate\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.id) { pm.collectionVariables.set('ruleId', body.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Rules",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/split-rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "split-rules"
+              ],
+              "query": [
+                {
+                  "key": "status_filter",
+                  "value": "draft",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List Rules"
+          }
+        },
+        {
+          "name": "Preview Split",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/split-rules/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "split-rules",
+                "preview"
+              ]
+            },
+            "description": "Preview Split",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"salary_amount_kobo\": 60000000\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Rule",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/split-rules/{{ruleId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "split-rules",
+                "{{ruleId}}"
+              ]
+            },
+            "description": "Get Rule"
+          }
+        },
+        {
+          "name": "Update Rule",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/split-rules/{{ruleId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "split-rules",
+                "{{ruleId}}"
+              ]
+            },
+            "description": "Update Rule",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"allocation_method\": \"fixed\",\n  \"amount_kobo\": 5000000\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete Rule",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/split-rules/{{ruleId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "split-rules",
+                "{{ruleId}}"
+              ]
+            },
+            "description": "Delete Rule"
+          }
+        },
+        {
+          "name": "Activate Rule",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/split-rules/{{ruleId}}/activate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "split-rules",
+                "{{ruleId}}",
+                "activate"
+              ]
+            },
+            "description": "Activate Rule"
+          }
+        },
+        {
+          "name": "Pause Rule",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/split-rules/{{ruleId}}/pause",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "split-rules",
+                "{{ruleId}}",
+                "pause"
+              ]
+            },
+            "description": "Pause Rule"
+          }
+        }
+      ]
     },
     {
-      "name": "14. List Transactions",
-      "request": {
-        "method": "GET",
-        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
-        "url": "{{baseUrl}}/api/v1/transactions"
-      }
+      "name": "splits",
+      "item": [
+        {
+          "name": "List Splits",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/splits",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "splits"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "offset",
+                  "value": "1",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List Splits"
+          }
+        },
+        {
+          "name": "Get Split Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/splits/{{splitId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "splits",
+                "{{splitId}}"
+              ]
+            },
+            "description": "Get Split Detail"
+          }
+        },
+        {
+          "name": "Run Split Now",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/splits/run-now",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "splits",
+                "run-now"
+              ]
+            },
+            "description": "Run Split Now"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.id) { pm.collectionVariables.set('splitId', body.id); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     },
     {
-      "name": "15. Get Transaction Receipt",
-      "request": {
-        "method": "GET",
-        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
-        "url": "{{baseUrl}}/api/v1/transactions/{{txId}}/receipt"
-      }
+      "name": "transfers",
+      "item": [
+        {
+          "name": "List Transfers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "List Transfers"
+          }
+        },
+        {
+          "name": "Get Transfer",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transfers/{{transferId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers",
+                "{{transferId}}"
+              ]
+            },
+            "description": "Get Transfer"
+          }
+        },
+        {
+          "name": "Reconcile Transfer",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transfers/{{transferId}}/reconcile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers",
+                "{{transferId}}",
+                "reconcile"
+              ]
+            },
+            "description": "Reconcile Transfer"
+          }
+        },
+        {
+          "name": "Retry Transfer",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transfers/{{transferId}}/retry",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers",
+                "{{transferId}}",
+                "retry"
+              ]
+            },
+            "description": "Retry Transfer"
+          }
+        }
+      ]
     },
     {
-      "name": "16. Export CSV Statement",
-      "request": {
-        "method": "GET",
-        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
-        "url": "{{baseUrl}}/api/v1/statements/export.csv"
-      }
+      "name": "transactions-statements",
+      "item": [
+        {
+          "name": "List Transactions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transactions"
+              ],
+              "query": [
+                {
+                  "key": "tx_type",
+                  "value": "salary_payin",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "<search>",
+                  "disabled": true
+                },
+                {
+                  "key": "date_from",
+                  "value": "<date_from>",
+                  "disabled": true
+                },
+                {
+                  "key": "date_to",
+                  "value": "<date_to>",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "offset",
+                  "value": "1",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List Transactions"
+          }
+        },
+        {
+          "name": "Get Transaction Receipt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transactions/{{txId}}/receipt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transactions",
+                "{{txId}}",
+                "receipt"
+              ]
+            },
+            "description": "Get Transaction Receipt"
+          }
+        },
+        {
+          "name": "Export Statement Csv",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/statements/export.csv",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "statements",
+                "export.csv"
+              ],
+              "query": [
+                {
+                  "key": "date_from",
+                  "value": "<date_from>",
+                  "disabled": true
+                },
+                {
+                  "key": "date_to",
+                  "value": "<date_to>",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Export Statement Csv"
+          }
+        }
+      ]
+    },
+    {
+      "name": "sandbox",
+      "item": [
+        {
+          "name": "Simulate Pay In",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sandbox/simulate-payin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sandbox",
+                "simulate-payin"
+              ]
+            },
+            "description": "Simulate Pay In",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount_kobo\": 5000000,\n  \"reference\": \"<reference>\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "webhooks",
+      "item": [
+        {
+          "name": "Dojah Kyc Webhook",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/webhooks/kyc/dojah",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "kyc",
+                "dojah"
+              ]
+            },
+            "description": "Dojah Kyc Webhook",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Payment Webhook",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/webhooks/payments/{{paymentProvider}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "payments",
+                "{{paymentProvider}}"
+              ]
+            },
+            "description": "Payment Webhook",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "item": [
+        {
+          "name": "List in-app notifications, newest first",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "unread_only",
+                  "value": "False",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "offset",
+                  "value": "1",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List in-app notifications, newest first"
+          }
+        },
+        {
+          "name": "Mark every notification as read",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "read-all"
+              ]
+            },
+            "description": "Mark every notification as read"
+          }
+        },
+        {
+          "name": "Mark one notification as read",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/{{notificationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "{{notificationId}}",
+                "read"
+              ]
+            },
+            "description": "Mark one notification as read"
+          }
+        }
+      ]
+    },
+    {
+      "name": "internal",
+      "item": [
+        {
+          "name": "Run one pay-cycle scheduler pass (for an external cron)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/internal/scheduler/run",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "scheduler",
+                "run"
+              ]
+            },
+            "description": "Protected by the X-Scheduler-Token header. Disabled (404) when SCHEDULER_TOKEN is empty."
+          }
+        }
+      ]
     }
   ]
 }

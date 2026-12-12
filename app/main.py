@@ -25,6 +25,55 @@ from app.db.session import get_session_factory
 from app.workers.runner import scheduler_loop
 
 
+API_VERSION = "1.0.0"
+
+API_DESCRIPTION = """
+PaySplit automatically splits a salary. Each user gets a dedicated **collection account**. When salary
+arrives, their **split rules** send fixed amounts or percentages to savings **wallets** or to external
+**beneficiaries** (bank transfers). Any remainder stays in the collection account.
+
+### How to try it
+1. `POST /api/v1/auth/register`, then confirm the emailed token with `POST /api/v1/auth/verify-email`.
+2. `POST /api/v1/auth/login`, copy `access_token`, click **Authorize** and paste it.
+3. Create wallets, beneficiaries and split rules, then use `POST /api/v1/split-rules/preview`.
+4. Money actions (collection account, run now, transfers) need approved KYC (`POST /api/v1/kyc/start`).
+
+### Access levels
+- **Public:** register, login, refresh, password reset, health.
+- **Verified email:** profile, wallets, beneficiaries, rules, history, notifications.
+- **KYC approved:** provision the collection account, run a split, retry or reconcile transfers,
+  move wallet funds back.
+- **Signed webhooks:** provider callbacks, verified by signature.
+
+### Money rules
+- Amounts are integer **kobo** (100 kobo = ₦1). Percentages are basis points (10,000 = 100%).
+- Rules run in ascending priority. Percentages use the original salary and round down to the kobo.
+- A rule that can't be fully funded is skipped, and its requested and available amounts are recorded.
+- Every movement is a balanced, immutable double-entry ledger posting.
+- Each transfer has an idempotency key, so a retry never pays twice.
+
+Errors return `{"detail": "..."}`. Auth and money endpoints are rate-limited (HTTP 429).
+"""
+
+OPENAPI_TAGS = [
+    {"name": "health", "description": "Service liveness and database check."},
+    {"name": "auth", "description": "Registration, email verification, login, token refresh and password reset."},
+    {"name": "profile-kyc", "description": "Profile, personal data export and identity verification (BVN/NIN)."},
+    {"name": "dashboard", "description": "Balances, recent activity and KYC status in one call."},
+    {"name": "salary-account", "description": "Dedicated collection account and expected salary day."},
+    {"name": "wallets", "description": "Internal savings wallets; balances come from the ledger."},
+    {"name": "beneficiaries", "description": "External bank accounts, with names checked with the provider."},
+    {"name": "split-rules", "description": "Fixed or percentage rules with priorities, plus preview."},
+    {"name": "splits", "description": "Split execution history and manual run now."},
+    {"name": "transfers", "description": "Outbound payouts, reconciliation and safe retry."},
+    {"name": "transactions-statements", "description": "Transaction history, receipts and CSV statements."},
+    {"name": "notifications", "description": "In-app notifications."},
+    {"name": "webhooks", "description": "Signed callbacks from the payment and KYC providers."},
+    {"name": "internal", "description": "Scheduler trigger, protected by the X-Scheduler-Token header."},
+    {"name": "sandbox", "description": "Local development helper; disabled in production."},
+]
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
@@ -47,8 +96,9 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title=settings.app_name,
-        version="0.1.0",
-        description="API for automated salary splitting, double-entry ledger, and payouts.",
+        version=API_VERSION,
+        description=API_DESCRIPTION,
+        openapi_tags=OPENAPI_TAGS,
         lifespan=lifespan,
     )
     app.include_router(health_router)

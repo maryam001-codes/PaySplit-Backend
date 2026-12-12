@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Payment Gateway — HePaid Test Endpoint
+## 1. Payment Gateway — HePaid Test Endpoint (built, not used live)
 
 - **Official documentation:** https://hepaid-docs.tobee.dev/
   - [Quickstart](https://hepaid-docs.tobee.dev/quickstart.md)
@@ -21,7 +21,14 @@
 
 ---
 
-## 1b. Nigerian Payment Fallback — Paystack (Test Mode)
+## 1b. Selected Payment Provider — Paystack (Test Mode)
+
+- **Live status (checked against the real API on 2026-12-12):**
+  - Test secret key valid: `GET /bank` and `GET /balance` return 200.
+  - The live Render service verifies Paystack-signed webhooks: a correctly signed event returned 200, and unsigned ones return 401.
+  - **Blocked:** `POST /dedicated_account` returns 403 "Dedicated NUBAN is not available for your business". Paystack must enable dedicated virtual accounts on the business (ask in dashboard support) before users can get a salary account.
+  - Bank-name lookup works with real account numbers (a made-up number returns 422, as expected).
+- **Why Paystack and not HePaid:** HePaid test virtual accounts work, but the webhook signing secret (`whsec_`) could not be obtained from the HePaid console. Without it no pay-in or transfer webhook can be verified, so HePaid could not complete the flow.
 
 - **Official Documentation:**
   - Dedicated Virtual Accounts: https://paystack.com/docs/payments/multi-split/ or https://paystack.com/docs/api/dedicated-virtual-account/
@@ -58,7 +65,12 @@
 
 ---
 
-## 3. Transactional Email — Resend
+## 3. Transactional Email — ZeptoMail SMTP (selected) and Resend
+
+- **ZeptoMail SMTP** (credentials supplied with the assessment brief): `smtp.zeptomail.com`, port 587 STARTTLS or 465 TLS, sender on `talentnation.ai`. Verified on 2026-12-12: SMTP login succeeded, and a real test email was accepted for delivery. Selected with `EMAIL_PROVIDER=smtp` because it delivers to any address.
+- **Resend** (below) remains available with `EMAIL_PROVIDER=resend`. Without a verified domain, the free tier only delivers to the account owner's address.
+
+### Resend
 
 - **Official Documentation:**
   - Docs Index: https://resend.com/docs

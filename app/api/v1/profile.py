@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -8,6 +9,7 @@ from app.db.session import get_db
 from app.models.user import User
 from app.ports.email import EmailProvider
 from app.schemas.kyc import KycStartRequest, KycStatusResponse, ProfileResponse, ProfileUpdateRequest
+from app.services.data_export_service import DataExportService
 from app.services.kyc_service import KycService
 
 router = APIRouter(prefix="/api/v1", tags=["profile-kyc"])
@@ -63,3 +65,20 @@ def get_kyc_status(
     svc: KycService = Depends(_kyc_service),
 ) -> KycStatusResponse:
     return svc.get_status(user)
+
+
+@router.get(
+    "/profile/export",
+    summary="Download all personal data as JSON (identifiers masked)",
+    dependencies=[Depends(rate_limit(5, 60))],
+)
+def export_my_data(
+    request: Request,
+    user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    data = DataExportService(db).export(user, ip_address=client_ip_from_request(request))
+    return JSONResponse(
+        content=data,
+        headers={"Content-Disposition": 'attachment; filename="paysplit-data-export.json"', "Cache-Control": "no-store"},
+    )
