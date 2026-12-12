@@ -164,7 +164,9 @@ class SplitExecutionItem(Base):
         Uuid, ForeignKey("split_rules.id", ondelete="RESTRICT"), nullable=False
     )
     destination_type: Mapped[DestinationType] = mapped_column(
-        SAEnum(DestinationType, name="destination_type"), nullable=False
+        # Must match split_rules.destination_type: both columns share one PostgreSQL enum type.
+        SAEnum(DestinationType, name="destination_type", values_callable=lambda obj: [e.value for e in obj]),
+        nullable=False
     )
     wallet_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("wallets.id", ondelete="RESTRICT"), nullable=True)
     beneficiary_id: Mapped[uuid.UUID | None] = mapped_column(

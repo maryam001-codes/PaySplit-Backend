@@ -11,11 +11,12 @@ from app.models.enums import LedgerAccountType, LedgerDirection, LedgerTxType
 from app.models.ledger import LedgerAccount
 from app.models.user import User
 from app.services.ledger_service import LedgerError, LedgerService, PostingLine
+from tests.db_utils import make_test_engine
 
 
 @pytest.fixture
 def db_session() -> Session:
-    engine = create_engine("sqlite+pysqlite:///:memory:")
+    engine = make_test_engine()
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autocommit=False, autoflush=False)
     with factory() as session:
@@ -34,11 +35,22 @@ def test_normalize_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
         normalize_database_url("postgresql+psycopg://u:p@h:5432/db?sslmode=require")
         == "postgresql+psycopg://u:p@h:5432/db?sslmode=require"
     )
+    assert normalize_database_url("  postgres://u:p@h/db \n") == "postgresql+psycopg://u:p@h/db"
+    # External Render hosts always need TLS.
+    assert (
+        normalize_database_url("postgres://u:p@dpg-x.frankfurt-postgres.render.com/db")
+        == "postgresql+psycopg://u:p@dpg-x.frankfurt-postgres.render.com/db?sslmode=require"
+    )
     monkeypatch.setenv("RENDER", "true")
+    # Internal Render host: TLS when offered, never a hard failure.
+    assert normalize_database_url("postgresql://u:p@dpg-x-a/db") == "postgresql+psycopg://u:p@dpg-x-a/db?sslmode=prefer"
+    # An explicit sslmode is respected.
     assert (
         normalize_database_url("postgres://u:p@h:5432/db?sslmode=disable")
-        == "postgresql+psycopg://u:p@h:5432/db?sslmode=require"
+        == "postgresql+psycopg://u:p@h:5432/db?sslmode=disable"
     )
+    # Special characters in the password survive normalization.
+    assert normalize_database_url("postgresql://u:p%40ss@dpg-x-a/db").startswith("postgresql+psycopg://u:p%40ss@dpg-x-a/db")
 
 
 def test_schema_metadata_contains_all_core_tables() -> None:
@@ -140,3 +152,40 @@ def test_ledger_service_rejects_unbalanced_or_non_positive(db_session: Session) 
                 PostingLine(a2.id, LedgerDirection.CREDIT, 0),
             ],
         )
+
+
+
+def test_posted_ledger_rows_cannot_be_changed_or_deleted(db_session: Session) -> None:
+    from sqlalchemy import select
+
+    from app.models.ledger import LedgerEntry, LedgerImmutableError
+
+    user = User(first_name="Ada", last_name="Lovelace", email="imm@example.com", password_hash="hashed")
+    db_session.add(user)
+    db_session.flush()
+    svc = LedgerService(db_session)
+    clearing = svc.get_or_create_system_account(LedgerAccountType.SYSTEM_PAYIN_CLEARING)
+    collection = svc.get_or_create_collection_account(user.id)
+    db_session.flush()
+    svc.post_transaction(
+        reference="PAYIN-IMM",
+        tx_type=LedgerTxType.SALARY_PAYIN,
+        idempotency_key="idem-imm",
+        lines=[
+            PostingLine(clearing.id, LedgerDirection.DEBIT, 1_000),
+            PostingLine(collection.id, LedgerDirection.CREDIT, 1_000),
+        ],
+    )
+    db_session.commit()
+
+    entry = db_session.scalars(select(LedgerEntry)).first()
+    entry.amount_kobo = 1
+    with pytest.raises(LedgerImmutableError):
+        db_session.flush()
+    db_session.rollback()
+
+    db_session.delete(db_session.scalars(select(LedgerEntry)).first())
+    with pytest.raises(LedgerImmutableError):
+        db_session.flush()
+    db_session.rollback()
+    assert svc.get_balance_kobo(collection.id) == 1_000

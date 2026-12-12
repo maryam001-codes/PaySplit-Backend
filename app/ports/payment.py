@@ -119,7 +119,8 @@ class PaymentProvider(ABC):
         user_id: str,
         full_name: str,
         email: str,
-        bvn_or_nin_ref: str | None = None,
+        identity_type: str | None = None,
+        identity_number: str | None = None,
     ) -> VirtualAccountResult:
         """Provision a dedicated virtual collection account for a verified user."""
 

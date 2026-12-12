@@ -80,3 +80,11 @@ class ExpectedSalaryDateRequest(BaseModel):
 
 class ExpectedSalaryDateResponse(BaseModel):
     expected_salary_day: int
+
+
+class ProvisionSalaryAccountRequest(KycStartRequest):
+    """BVN or NIN for providers that need it to reserve an NGN account.
+
+    It must match the identity that passed KYC. It is forwarded to the payment
+    provider once and never stored or logged by PaySplit.
+    """

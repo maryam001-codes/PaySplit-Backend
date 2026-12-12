@@ -32,6 +32,7 @@ from app.ports.payment import (
     VirtualAccountResult,
 )
 from app.main import create_app
+from tests.db_utils import make_test_engine
 
 
 class FakeEmailProvider(EmailProvider):
@@ -48,7 +49,11 @@ class FakeEmailProvider(EmailProvider):
 class FakePaymentProvider(PaymentProvider):
     provider_name = "fake_pay"
 
-    async def create_virtual_account(self, *, user_id: str, full_name: str, email: str, bvn_or_nin_ref=None) -> VirtualAccountResult:
+    requires_identity = False
+    last_identity: dict = {}
+
+    async def create_virtual_account(self, *, user_id: str, full_name: str, email: str, **identity) -> VirtualAccountResult:
+        FakePaymentProvider.last_identity = identity
         return VirtualAccountResult(
             provider="fake_pay",
             provider_account_ref=f"va_{user_id[:8]}",
@@ -79,11 +84,7 @@ class FakePaymentProvider(PaymentProvider):
 @pytest.fixture
 def kyc_client(monkeypatch: pytest.MonkeyPatch):
     rate_limiter.reset()
-    engine = create_engine(
-        "sqlite+pysqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = make_test_engine()
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
 
@@ -218,3 +219,29 @@ def test_profile_kyc_webhook_and_virtual_account_flow(kyc_client) -> None:
         for log in logs:
             if log.details_json:
                 assert "22222222222" not in json.dumps(log.details_json)
+
+
+
+def test_identity_required_provider_gets_only_the_verified_bvn(kyc_client, monkeypatch: pytest.MonkeyPatch) -> None:
+    client, headers, test_settings, fake_email, session_factory = kyc_client
+    monkeypatch.setattr(FakePaymentProvider, "requires_identity", True)
+    client.patch("/api/v1/profile", headers=headers, json={"country": "NG", "phone_number": "08012345678"})
+    client.post("/api/v1/kyc/start", headers=headers, json={"id_type": "bvn", "id_number": "22222222222"})
+    raw_body = json.dumps(
+        {"id": "evt_id_1", "reference_id": "dojah_ref_123", "verification_status": "completed",
+         "data": {"liveness": {"status": "passed"}}}
+    ).encode("utf-8")
+    sig = hmac.new(test_settings.dojah_webhook_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    assert client.post("/api/v1/webhooks/kyc/dojah", content=raw_body, headers={"x-dojah-signature": sig}).status_code == 200
+
+    missing = client.post("/api/v1/salary-account/provision", headers=headers)
+    assert missing.status_code == 400 and "BVN or NIN" in missing.json()["detail"]
+
+    wrong_number = client.post("/api/v1/salary-account/provision", headers=headers, json={"id_type": "bvn", "id_number": "11111111111"})
+    assert wrong_number.status_code == 400
+    wrong_type = client.post("/api/v1/salary-account/provision", headers=headers, json={"id_type": "nin", "id_number": "22222222222"})
+    assert wrong_type.status_code == 400
+
+    ok = client.post("/api/v1/salary-account/provision", headers=headers, json={"id_type": "bvn", "id_number": "22222222222"})
+    assert ok.status_code == 201
+    assert FakePaymentProvider.last_identity == {"identity_type": "bvn", "identity_number": "22222222222"}

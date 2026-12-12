@@ -38,6 +38,9 @@ async def run_smoke() -> int:
             user_id=f"smoke_{uuid.uuid4().hex[:8]}",
             full_name="PaySplit Smoke Test",
             email="smoke@example.com",
+            # Public test BVN from HePaid's own docs example; not a real person's.
+            identity_type="bvn",
+            identity_number="22222222222",
         )
         print("[PASS] create_virtual_account returned an account; account details suppressed.")
     except PaymentProviderError as exc:

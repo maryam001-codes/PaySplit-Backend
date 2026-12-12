@@ -27,6 +27,7 @@ from app.ports.email import EmailProvider, EmailProviderError
 from app.ports.payment import PaymentProvider, PaymentProviderError, TransferRecipient, TransferStatus
 from app.schemas.split import SplitExecutionItemResponse, SplitExecutionResponse
 from app.services.audit_service import AuditService
+from app.services.notification_service import NotificationService
 from app.services.ledger_service import LedgerService, PostingLine
 from app.services.split_math import RuleInput, simulate_split_plan
 
@@ -390,6 +391,18 @@ class SplitEngine:
         )
         self._db.commit()
         self._db.refresh(execution)
+
+        status_label = execution.status.value.replace("_", " ")
+        skipped = [i for i in items if i.status.value == "skipped"]
+        NotificationService(self._db).notify(
+            user.id,
+            type="split.executed",
+            title=f"Salary split {status_label}",
+            body=(
+                f"{execution.total_allocated_kobo} kobo allocated, {execution.remainder_kobo} kobo left in your "
+                f"collection account." + (f" {len(skipped)} rule(s) skipped for insufficient funds." if skipped else "")
+            ),
+        )
 
         try:
             await self._email.send_email(

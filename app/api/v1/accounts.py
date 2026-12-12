@@ -2,20 +2,18 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_kyc_approved_user, get_payment_client, get_verified_user
+from app.core.rate_limit import client_ip_from_request
 from app.db.session import get_db
 from app.models.user import User
 from app.ports.payment import PaymentProvider
-from app.schemas.kyc import ExpectedSalaryDateRequest, ExpectedSalaryDateResponse, VirtualAccountResponse
+from app.schemas.kyc import ProvisionSalaryAccountRequest, ExpectedSalaryDateRequest, ExpectedSalaryDateResponse, VirtualAccountResponse
 from app.services.account_service import AccountService
 
 router = APIRouter(prefix="/api/v1/salary-account", tags=["salary-account"])
 
 
 def _client_ip(request: Request) -> str | None:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else None
+    return client_ip_from_request(request)
 
 
 def _account_service(
@@ -28,10 +26,16 @@ def _account_service(
 @router.post("/provision", response_model=VirtualAccountResponse, status_code=status.HTTP_201_CREATED)
 async def provision_salary_account(
     request: Request,
+    payload: ProvisionSalaryAccountRequest | None = None,
     user: User = Depends(get_kyc_approved_user),
     svc: AccountService = Depends(_account_service),
 ) -> VirtualAccountResponse:
-    return await svc.provision_virtual_account(user, ip_address=_client_ip(request))
+    """Open the user's salary collection account.
+
+    With HePaid, send the BVN or NIN that passed KYC; it goes to the provider
+    once and is never stored. Other providers ignore the body.
+    """
+    return await svc.provision_virtual_account(user, ip_address=_client_ip(request), identity=payload)
 
 
 @router.get("", response_model=VirtualAccountResponse)

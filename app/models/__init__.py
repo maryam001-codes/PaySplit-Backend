@@ -2,6 +2,7 @@
 
 from app.models.destination import Beneficiary, Wallet
 from app.models.kyc import KycVerification, VirtualAccount
+from app.models.notification import Notification
 from app.models.ledger import LedgerAccount, LedgerEntry, LedgerTransaction
 from app.models.split import IncomingCredit, SplitExecution, SplitExecutionItem, SplitRule
 from app.models.transfer import AuditLog, Transfer, WebhookEvent
@@ -17,6 +18,7 @@ __all__ = [
     "LedgerAccount",
     "LedgerEntry",
     "LedgerTransaction",
+    "Notification",
     "SplitExecution",
     "SplitExecutionItem",
     "SplitRule",

@@ -78,7 +78,8 @@ class PaystackAdapter(PaymentProvider):
         user_id: str,
         full_name: str,
         email: str,
-        bvn_or_nin_ref: str | None = None,
+        identity_type: str | None = None,
+        identity_number: str | None = None,
     ) -> VirtualAccountResult:
         # Ensure customer exists in Paystack, then assign dedicated account with preferred_bank="test-bank" in test mode.
         parts = full_name.strip().split(maxsplit=1)

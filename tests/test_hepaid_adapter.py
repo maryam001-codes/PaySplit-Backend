@@ -211,17 +211,50 @@ async def test_hepaid_transfer_status_uses_documented_reference_path_and_casing(
 
 
 @pytest.mark.anyio
-async def test_hepaid_does_not_send_virtual_account_request_without_typed_identity() -> None:
+async def test_hepaid_does_not_send_virtual_account_request_without_identity() -> None:
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda request: pytest.fail("No identity-less request is safe."))
     ) as client:
         adapter = HePaidAdapter(_settings(), client=client)
-        with pytest.raises(PaymentProviderError, match="requires a typed BVN or NIN"):
-            await adapter.create_virtual_account(
-                user_id="user_1",
-                full_name="Test User",
-                email="test@example.com",
-            )
+        with pytest.raises(PaymentProviderError, match="BVN or NIN"):
+            await adapter.create_virtual_account(user_id="user_1", full_name="Test User", email="test@example.com")
+
+
+@pytest.mark.anyio
+async def test_hepaid_creates_virtual_account_with_identity_and_idempotency() -> None:
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = request.url.path
+        seen["idem"] = request.headers.get("Idempotency-Key")
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json=_envelope(
+                {
+                    "id": "va_123",
+                    "reference": "paysplit_user_1",
+                    "currency": "NGN",
+                    "accountName": "PaySplit - Test User",
+                    "accounts": [
+                        {"bankName": "Moniepoint Microfinance Bank", "accountNumber": "6254727989", "accountName": "PaySplit - Test User"}
+                    ],
+                }
+            ),
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await HePaidAdapter(_settings(), client=client).create_virtual_account(
+            user_id="user_1", full_name="Test User", email="test@example.com", identity_type="bvn", identity_number="22222222222"
+        )
+
+    assert str(seen["path"]).endswith("/virtual-accounts")
+    assert seen["idem"] == "va-user_1"
+    body = seen["body"]
+    assert body["identity"] == {"type": "Bvn", "number": "22222222222"}
+    assert body["currency"] == "NGN" and body["customer"]["externalId"] == "user_1"
+    assert result.account_number == "6254727989" and result.provider_account_ref == "va_123"
+    assert result.bank_name == "Moniepoint Microfinance Bank"
 
 
 @pytest.mark.anyio

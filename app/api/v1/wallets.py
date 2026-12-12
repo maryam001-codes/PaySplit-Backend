@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_kyc_approved_user, get_verified_user
+from app.core.rate_limit import client_ip_from_request
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.wallet import (
@@ -20,10 +21,7 @@ router = APIRouter(prefix="/api/v1/wallets", tags=["wallets"])
 
 
 def _client_ip(request: Request) -> str | None:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else None
+    return client_ip_from_request(request)
 
 
 def _wallet_service(db: Session = Depends(get_db)) -> WalletService:

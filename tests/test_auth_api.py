@@ -14,6 +14,7 @@ import app.models  # noqa: F401
 from app.models.transfer import AuditLog
 from app.ports.email import EmailProvider, EmailResult
 from app.main import create_app
+from tests.db_utils import make_test_engine
 
 
 class FakeEmailProvider(EmailProvider):
@@ -38,11 +39,7 @@ class FakeEmailProvider(EmailProvider):
 @pytest.fixture
 def auth_client() -> tuple[TestClient, FakeEmailProvider, sessionmaker[Session]]:
     rate_limiter.reset()
-    engine = create_engine(
-        "sqlite+pysqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = make_test_engine()
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
     fake_email = FakeEmailProvider()

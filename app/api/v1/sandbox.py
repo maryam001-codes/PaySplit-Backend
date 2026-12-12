@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings, get_settings, is_production
 from app.core.dependencies import get_kyc_approved_user, get_payment_client
 from app.db.session import get_db
 from app.models.kyc import VirtualAccount
@@ -23,7 +23,7 @@ async def simulate_pay_in(
     settings: Settings = Depends(get_settings),
     payment_provider: PaymentProvider = Depends(get_payment_client),
 ) -> SimulatePayInResponse:
-    if not settings.enable_sandbox_simulation or settings.app_env.lower() == "production":
+    if not settings.enable_sandbox_simulation or is_production(settings):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Sandbox pay-in simulation is disabled in this environment.",

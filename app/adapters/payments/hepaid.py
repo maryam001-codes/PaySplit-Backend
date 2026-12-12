@@ -130,18 +130,49 @@ class HePaidAdapter(PaymentProvider):
             raise PaymentProviderError("HePaid returned an unsupported transfer status.", retryable=False)
         return statuses[value]
 
+    # HePaid's Nigerian gateway (Monnify) needs a BVN or NIN to reserve an account.
+    requires_identity = True
+
     async def create_virtual_account(
         self,
         *,
         user_id: str,
         full_name: str,
         email: str,
-        bvn_or_nin_ref: str | None = None,
+        identity_type: str | None = None,
+        identity_number: str | None = None,
     ) -> VirtualAccountResult:
-        raise PaymentProviderError(
-            "HePaid requires a typed BVN or NIN for Nigerian virtual accounts; "
-            "this app does not retain raw identity values for a safe request.",
-            retryable=False,
+        if not identity_type or not identity_number:
+            raise PaymentProviderError("HePaid needs the customer's BVN or NIN to reserve an account.", retryable=False)
+        reference = f"paysplit_{user_id}"
+        data = await self._request(
+            "POST",
+            "/virtual-accounts",
+            json_body={
+                "reference": reference,
+                "customer": {"email": email, "name": full_name, "externalId": user_id},
+                "accountName": f"PaySplit - {full_name}"[:100],
+                "currency": "NGN",
+                # Passed through to the gateway; HePaid keeps only the type.
+                "identity": {"type": identity_type.strip().title(), "number": identity_number},
+            },
+            # Same key on retry returns HePaid's stored response, never a second account.
+            idempotency_key=f"va-{user_id}",
+        )
+        accounts = data.get("accounts")
+        account = next(
+            (a for a in accounts if isinstance(a, dict) and isinstance(a.get("accountNumber"), str)),
+            None,
+        ) if isinstance(accounts, list) else None
+        if account is None:
+            raise PaymentProviderError("HePaid returned no account number to pay into.", retryable=False)
+        return VirtualAccountResult(
+            provider=self.provider_name,
+            provider_account_ref=self._required_text(data, "id"),
+            account_number=account["accountNumber"],
+            account_name=str(account.get("accountName") or data.get("accountName") or full_name),
+            bank_name=str(account.get("bankName") or "HePaid partner bank"),
+            currency=str(data.get("currency") or "NGN"),
         )
 
     async def simulate_pay_in(

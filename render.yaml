@@ -1,3 +1,5 @@
+# Render Blueprint: free web service + free PostgreSQL, both in Frankfurt.
+# Values marked sync: false are entered in the Render dashboard, never here.
 databases:
   - name: paysplit-db
     plan: free
@@ -15,14 +17,15 @@ services:
     startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
+      # Also pinned by .python-version for services not created from this Blueprint.
       - key: PYTHON_VERSION
         value: 3.12.10
       - key: APP_ENV
         value: production
-      - key: ENABLE_SANDBOX_SIMULATION
-        value: "false"
       - key: LOG_LEVEL
         value: INFO
+      - key: ENABLE_SANDBOX_SIMULATION
+        value: "false"
       - key: DATABASE_URL
         fromDatabase:
           name: paysplit-db
@@ -30,7 +33,13 @@ services:
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: PAYMENT_PROVIDER
-        value: paystack
+        value: hepaid
+      - key: HEPAID_BASE_URL
+        value: https://hepaid-be-dev-14573850302.europe-west1.run.app/v1
+      - key: HEPAID_SECRET_KEY
+        sync: false
+      - key: HEPAID_WEBHOOK_SECRET
+        sync: false
       - key: PAYSTACK_SECRET_KEY
         sync: false
       - key: DOJAH_APP_ID
@@ -39,5 +48,23 @@ services:
         sync: false
       - key: DOJAH_WEBHOOK_SECRET
         sync: false
+      - key: EMAIL_PROVIDER
+        value: resend
       - key: RESEND_API_KEY
         sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: SCHEDULER_INTERVAL_SECONDS
+        value: "300"
+      - key: SCHEDULER_TOKEN
+        generateValue: true

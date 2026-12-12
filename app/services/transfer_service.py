@@ -31,6 +31,8 @@ from app.schemas.transfer import TransferResponse
 from app.services.audit_service import AuditService
 from app.services.ledger_service import LedgerService, PostingLine
 
+from app.services.notification_service import NotificationService
+
 logger = logging.getLogger(__name__)
 
 
@@ -178,6 +180,12 @@ class TransferService:
 
             self._db.commit()
             if user is not None:
+                NotificationService(self._db).notify(
+                    user.id,
+                    type="transfer.failed",
+                    title="Transfer failed",
+                    body=f"A transfer of {transfer.amount_kobo} kobo failed and was returned to your salary account.",
+                )
                 await self._notify(
                     to=user.email,
                     subject="PaySplit Transfer Failed",

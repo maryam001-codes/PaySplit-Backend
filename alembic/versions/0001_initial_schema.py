@@ -34,6 +34,7 @@ def _ledger_account_seed_statement(record: dict[str, object]) -> sa.sql.Insert:
         sa.column("account_type", account_type),
         sa.column("wallet_id", sa.Uuid),
         sa.column("currency", sa.String),
+        sa.column("created_at", sa.DateTime(timezone=True)),
     )
     return sa.insert(ledger_accounts).values(
         id=record["id"],
@@ -44,12 +45,24 @@ def _ledger_account_seed_statement(record: dict[str, object]) -> sa.sql.Insert:
         ),
         wallet_id=record["wallet_id"],
         currency=record["currency"],
+        # The model fills created_at in Python, so a raw insert must set it.
+        created_at=sa.func.now(),
     )
+
+
+# Tables added by later migrations; never created here.
+LATER_REVISION_TABLES = {"notifications"}
+
+
+def _revision_tables() -> list[sa.Table]:
+    return [table for name, table in Base.metadata.tables.items() if name not in LATER_REVISION_TABLES]
 
 
 def upgrade() -> None:
     bind = op.get_bind()
-    Base.metadata.create_all(bind=bind)
+    # Build only the tables that belong to this revision; later revisions
+    # create their own tables explicitly.
+    Base.metadata.create_all(bind=bind, tables=_revision_tables())
 
     # Seed default KYC tier limits (tier 0 = unverified/blocked, tier 1 = BVN/NIN + liveness approved)
     kyc_limits = sa.table(
@@ -109,4 +122,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
-    Base.metadata.drop_all(bind=bind)
+    Base.metadata.drop_all(bind=bind, tables=_revision_tables())

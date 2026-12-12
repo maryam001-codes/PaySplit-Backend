@@ -1,6 +1,6 @@
 # PaySplit Backend — Progress
 
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-12 (deploy fix)
 **Current branch:** `main`
 
 ## Completed
@@ -20,15 +20,23 @@
   - Added `scripts/export_openapi.py`, exported `docs/openapi.json`, added `docs/postman_collection.json`, and `tests/test_openapi_export.py`.
   - Added `docs/tool_choice_writeup.md` and updated `README.md` with setup, architecture, curl examples, and Render deployment instructions.
 
+- **Deploy fix and gap closing (on `main`, one commit):**
+  - Fixed both Render migration crashes: the `created_at` seed and duplicate table creation. Each migration now creates only its own tables.
+  - Fixed split crash on PostgreSQL (shared `destination_type` enum).
+  - Added PostgreSQL TLS handling and a `.python-version` pin (3.12.10).
+  - Startup fails with clear errors when `DATABASE_URL` or `JWT_SECRET_KEY` is missing.
+  - Added in-app notifications (migration 0002).
+  - Ledger rows are now immutable (ORM guard and trigger, migration 0003).
+  - The pay-cycle scheduler runs in-process and through a token trigger.
+  - Added an SMTP email provider.
+  - Rate limiting now ignores spoofed IPs, and money endpoints are rate-limited.
+  - HePaid virtual accounts are created with the verified BVN/NIN.
+  - Verified: 69 tests on SQLite and on real PostgreSQL 19; `alembic upgrade head`, downgrade and re-upgrade on PostgreSQL; local uvicorn `/health`, `/docs` and `/openapi.json` return 200; HePaid sandbox virtual-account creation returns PASS.
+
 ## Remaining / User Actions
-- Push the local deployment-fix commit to `main`, then manually deploy on Render.
-- Render Blueprint uses Frankfurt, Python 3.12.10, Paystack Test Mode, a generated JWT key, and the linked Internal Database URL.
-- Render build installs runtime dependencies; the start command runs migrations then Uvicorn. Render database URLs normalize to psycopg 3 and require TLS with `sslmode=require`.
-- The Render migration failure was caused by inserting strings into PostgreSQL's native `ledger_account_type` enum. The migration now explicitly casts seed values to that enum.
-- Validated production-required `DATABASE_URL` and `JWT_SECRET_KEY` settings; provider secrets remain optional for API startup.
-- Full local tests pass (56 tests). PostgreSQL offline migration SQL generation passes and includes explicit enum casts.
-- Local Uvicorn `/health` and `/docs` returned HTTP 200 using an isolated in-memory SQLite database. This does not verify Render PostgreSQL connectivity.
-- A real PostgreSQL migration was not run: local `.env` resolves to a non-local database URL, so no remote or unknown database was modified.
-- HePaid's docs are reachable; its API adapter now follows documented paths, idempotency, lookup and signature requirements. NGN test virtual accounts/deposit simulation remain unconfirmed, and the app does not send BVN/NIN to HePaid.
-- `requirements.txt` contains runtime dependencies; pytest is isolated in `requirements-dev.txt`. The sandbox smoke script checks test-key prefixes and never displays account numbers or raw provider errors.
-- Do not mark the deployment complete until Render logs confirm migration success, the service health check passes, and the selected provider test flow is verified.
+- Push `main`; Render redeploys. Then check the Render log shows `Running upgrade ... 0003_ledger_immutability` and `/health` returns 200.
+- Set the Render env vars (see README). Register the HePaid webhook, then set `HEPAID_WEBHOOK_SECRET`.
+- Optional: point a free cron service at `POST /api/v1/internal/scheduler/run` with `X-Scheduler-Token`.
+- Unconfirmed with HePaid: test deposit into a virtual account, funding the test balance, and test transfer settlement (one test transfer returned 422).
+- Not done: user data export, monthly summary email, upcoming-split reminder, PDF statements (CSV exists), Sentry, notifications in the Postman collection.
+- Record the 3–5 minute demo (docs/demo-script.md).

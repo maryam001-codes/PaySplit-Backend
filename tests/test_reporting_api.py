@@ -32,6 +32,7 @@ from app.ports.payment import (
 from app.services.ledger_service import LedgerService
 from app.services.statement_service import next_expected_date
 from app.main import create_app
+from tests.db_utils import make_test_engine
 
 
 class FakeEmail(EmailProvider):
@@ -87,11 +88,7 @@ def test_next_expected_date_month_end_clamping() -> None:
 
 @pytest.fixture
 def reporting_client():
-    engine = create_engine(
-        "sqlite+pysqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = make_test_engine()
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
     settings = Settings(jwt_secret_key="test-secret-key-at-least-32-bytes-long", min_split_amount_kobo=10_000)

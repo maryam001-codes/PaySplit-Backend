@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
+from app.core.rate_limit import client_ip_from_request, rate_limit
 from app.core.dependencies import get_email_client, get_kyc_approved_user, get_payment_client, get_verified_user
 from app.db.session import get_db
 from app.models.user import User
@@ -16,10 +17,7 @@ router = APIRouter(prefix="/api/v1/splits", tags=["splits"])
 
 
 def _client_ip(request: Request) -> str | None:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else None
+    return client_ip_from_request(request)
 
 
 @router.get("", response_model=list[SplitExecutionResponse])
@@ -41,7 +39,7 @@ def get_split_detail(
     return StatementService(db).get_split_detail(user, split_id)
 
 
-@router.post("/run-now", response_model=SplitExecutionResponse)
+@router.post("/run-now", response_model=SplitExecutionResponse, dependencies=[Depends(rate_limit(5, 60))])
 async def run_split_now(
     request: Request,
     user: User = Depends(get_kyc_approved_user),

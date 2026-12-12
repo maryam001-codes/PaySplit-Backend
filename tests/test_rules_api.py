@@ -27,6 +27,7 @@ from app.ports.payment import (
 )
 from app.services.split_math import RuleInput, simulate_split_plan
 from app.main import create_app
+from tests.db_utils import make_test_engine
 
 
 class FakePay(PaymentProvider):
@@ -105,11 +106,7 @@ def test_split_math_floor_rounding_ties_and_insufficient_skip() -> None:
 
 @pytest.fixture
 def rules_client():
-    engine = create_engine(
-        "sqlite+pysqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = make_test_engine()
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
     settings = Settings(jwt_secret_key="test-secret-key-at-least-32-bytes-long")

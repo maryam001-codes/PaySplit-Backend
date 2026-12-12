@@ -6,14 +6,11 @@ from sqlalchemy.pool import StaticPool
 
 from app.db.session import get_db
 from app.main import create_app
+from tests.db_utils import make_test_engine
 
 
 def test_health_check_ok() -> None:
-    engine = create_engine(
-        "sqlite+pysqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = make_test_engine()
     session_factory = sessionmaker(bind=engine, autocommit=False, autoflush=False)
     app = create_app()
 

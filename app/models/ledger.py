@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 
+from sqlalchemy import event
 from sqlalchemy import (
     JSON,
     BigInteger,
@@ -87,3 +88,17 @@ class LedgerEntry(Base):
     amount_kobo: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="NGN")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class LedgerImmutableError(RuntimeError):
+    """Raised when code tries to change or delete a posted ledger row."""
+
+
+@event.listens_for(LedgerEntry, "before_update")
+@event.listens_for(LedgerEntry, "before_delete")
+@event.listens_for(LedgerTransaction, "before_update")
+@event.listens_for(LedgerTransaction, "before_delete")
+def _block_ledger_mutation(mapper, connection, target) -> None:  # noqa: ARG001
+    # Corrections must be new reversing entries. Migration 0003 adds the same
+    # rule as a PostgreSQL trigger, so raw SQL cannot bypass it either.
+    raise LedgerImmutableError(f"{type(target).__name__} rows are immutable; post a reversing entry instead.")

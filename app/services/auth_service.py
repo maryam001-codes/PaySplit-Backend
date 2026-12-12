@@ -13,6 +13,8 @@ from app.ports.email import EmailProvider, EmailProviderError
 from app.schemas.auth import RegisterRequest, TokenPairResponse, UserSummary
 from app.services.audit_service import AuditService
 
+from app.services.notification_service import NotificationService
+
 logger = logging.getLogger(__name__)
 
 
@@ -179,6 +181,12 @@ class AuthService:
             ip_address=ip_address,
         )
         self._db.commit()
+        NotificationService(self._db).notify(
+            user.id,
+            type="security.login",
+            title="New sign-in to your account",
+            body="If this was not you, reset your password now.",
+        )
         return TokenPairResponse(access_token=access, refresh_token=refresh, user=_to_user_summary(user))
 
     def refresh_session(self, raw_refresh_token: str, ip_address: str | None = None) -> TokenPairResponse:

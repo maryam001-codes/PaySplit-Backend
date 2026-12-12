@@ -18,6 +18,8 @@ from app.ports.verification import UnsupportedRegionError, VerificationProviderE
 from app.schemas.kyc import KycStartRequest, KycStatusResponse, ProfileResponse, ProfileUpdateRequest
 from app.services.audit_service import AuditService
 
+from app.services.notification_service import NotificationService
+
 logger = logging.getLogger(__name__)
 
 
@@ -226,6 +228,16 @@ class KycService:
         self._db.commit()
 
         if user is not None and kyc.status in {KycStatus.APPROVED, KycStatus.REJECTED}:
+            NotificationService(self._db).notify(
+                user.id,
+                type=f"kyc.{kyc.status.value}",
+                title=f"Identity verification {kyc.status.value}",
+                body=(
+                    "You can now receive salary and disburse funds."
+                    if kyc.status == KycStatus.APPROVED
+                    else "Your verification was not approved. Please check your details and try again."
+                ),
+            )
             try:
                 await self._email.send_email(
                     to=user.email,

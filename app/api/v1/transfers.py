@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.core.rate_limit import rate_limit
 from app.core.dependencies import get_email_client, get_kyc_approved_user, get_payment_client, get_verified_user
 from app.db.session import get_db
 from app.models.user import User
@@ -39,7 +40,7 @@ def get_transfer(
     return svc.get_transfer(user, transfer_id)
 
 
-@router.post("/{transfer_id}/reconcile", response_model=TransferResponse)
+@router.post("/{transfer_id}/reconcile", response_model=TransferResponse, dependencies=[Depends(rate_limit(10, 60))])
 async def reconcile_transfer(
     transfer_id: uuid.UUID,
     user: User = Depends(get_kyc_approved_user),
@@ -49,7 +50,7 @@ async def reconcile_transfer(
     return await svc.reconcile_transfer(transfer_id)
 
 
-@router.post("/{transfer_id}/retry", response_model=TransferResponse)
+@router.post("/{transfer_id}/retry", response_model=TransferResponse, dependencies=[Depends(rate_limit(5, 60))])
 async def retry_transfer(
     transfer_id: uuid.UUID,
     user: User = Depends(get_kyc_approved_user),

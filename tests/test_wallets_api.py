@@ -16,15 +16,12 @@ from app.models.ledger import LedgerAccount
 from app.models.user import User
 from app.services.ledger_service import LedgerService, PostingLine
 from app.main import create_app
+from tests.db_utils import make_test_engine
 
 
 @pytest.fixture
 def wallet_client():
-    engine = create_engine(
-        "sqlite+pysqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = make_test_engine()
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
     settings = Settings(jwt_secret_key="test-secret-key-at-least-32-bytes-long")

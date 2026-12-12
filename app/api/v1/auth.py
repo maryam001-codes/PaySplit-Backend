@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.dependencies import get_current_user, get_email_client
-from app.core.rate_limit import rate_limit
+from app.core.rate_limit import client_ip_from_request, rate_limit
 from app.db.session import get_db
 from app.models.user import User
 from app.ports.email import EmailProvider
@@ -25,10 +25,7 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 
 def _client_ip(request: Request) -> str | None:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else None
+    return client_ip_from_request(request)
 
 
 def _auth_service(

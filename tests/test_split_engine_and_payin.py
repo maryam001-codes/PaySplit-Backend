@@ -33,6 +33,7 @@ from app.ports.payment import (
 )
 from app.services.ledger_service import LedgerService
 from app.main import create_app
+from tests.db_utils import make_test_engine
 
 
 class FakeEmail(EmailProvider):
@@ -102,11 +103,7 @@ class FakePay(PaymentProvider):
 
 @pytest.fixture
 def split_client():
-    engine = create_engine(
-        "sqlite+pysqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = make_test_engine()
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
     settings = Settings(
@@ -280,3 +277,28 @@ def test_payin_webhook_split_idempotency_and_run_now(split_client) -> None:
     assert manual.json()["total_allocated_kobo"] == 50_000
     assert manual.json()["remainder_kobo"] == 50_000
     assert client.get(f"/api/v1/wallets/{w1}", headers=headers).json()["balance_kobo"] == 350_000
+
+
+def test_split_creates_in_app_notification_and_read_flow(split_client) -> None:
+    client, headers, settings, fake_pay, session_factory, col_id = split_client
+    w1 = client.post("/api/v1/wallets", headers=headers, json={"name": "Savings", "category": "savings"}).json()["id"]
+    client.post(
+        "/api/v1/split-rules",
+        headers=headers,
+        json={"name": "Save 10%", "destination_type": "wallet", "wallet_id": w1,
+              "allocation_method": "percentage", "percentage_bps": 1000, "priority": 1, "activate": True},
+    )
+    payload = {"id": "evt_n1", "tx_ref": "tx_n1", "account_number": "9012345678", "amount_kobo": 500_000}
+    assert client.post("/api/v1/webhooks/payments/hepaid", json=payload, headers={"x-hepaid-signature": "valid"}).status_code == 200
+
+    listing = client.get("/api/v1/notifications", headers=headers).json()
+    assert listing["unread_count"] == 1
+    item = listing["items"][0]
+    assert item["type"] == "split.executed" and "50000 kobo allocated" in item["body"]
+
+    assert client.post(f"/api/v1/notifications/{item['id']}/read", headers=headers).json()["read_at"] is not None
+    assert client.get("/api/v1/notifications?unread_only=true", headers=headers).json()["items"] == []
+    assert client.post("/api/v1/notifications/read-all", headers=headers).json() == {"marked_read": 0}
+    # Unknown or other users' ids are indistinguishable.
+    assert client.post("/api/v1/notifications/00000000-0000-0000-0000-0000000000ff/read", headers=headers).status_code == 404
+    assert client.get("/api/v1/notifications").status_code == 401
