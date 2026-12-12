@@ -38,6 +38,7 @@
   - Added `GET /api/v1/profile/export`: a JSON download with identifiers masked, audit-logged and rate-limited.
   - The Postman collection is now generated from OpenAPI (54 requests, live base URL). Tests catch drift between the docs and the app.
   - README rewritten with the live URL, a requirement map and honest provider status. Providers, decisions, writeup, demo script, `render.yaml` and `.env.example` now say Paystack and ZeptoMail SMTP.
+  - README expanded into a full reference: flows, worked split example, ledger postings, rule semantics, KYC tiers, auth, webhooks, scheduler, security and rate limits, the full endpoint table, env vars, local setup, deploy, troubleshooting and limitations. `architecture.md`, `database.md` and `testing.md` now describe the system as built, and stale HePaid-first notes in `manual-setup.md` are fixed.
 
 ## Live status (checked 2026-12-12, https://paysplit-backend-viej.onrender.com)
 - `/`, `/health` (database ok, production), `/docs` and `/openapi.json` return 200. The deploy log shows migrations and startup succeeded.
