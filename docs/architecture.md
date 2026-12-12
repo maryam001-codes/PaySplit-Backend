@@ -1,140 +1,128 @@
 # PaySplit Backend — Architecture
 
-## 1. Architectural Principles
+This describes the system **as built**. For the schema see [database.md](database.md). For provider details see [providers.md](providers.md).
 
-1. **Provider-Agnostic Core:** The split engine, double-entry ledger, and scheduler never import or reference a specific payment, KYC, or email vendor. All third-party integrations sit behind small adapter interfaces (`ports`).
-2. **Ledger-First Money Handling:** All amounts are integer minor units (`kobo`, `BIGINT`). Balances are never stored as mutable counters; they are derived from immutable double-entry `ledger_entries`.
-3. **Database-Enforced Idempotency:** Duplicate webhooks, concurrent `Run Now` calls, and transfer retries are prevented using unique constraints and `SELECT ... FOR UPDATE` row locking in PostgreSQL.
-4. **Strict Backend Gating:** KYC approval, ownership, and tier limits are enforced in service/dependency layers on every protected endpoint.
+## 1. Principles
 
----
+1. **Provider-agnostic core.** The split engine, ledger and scheduler never import a vendor. Payment, KYC and email sit behind small port interfaces (`app/ports/`). Adapters are picked by configuration: `PAYMENT_PROVIDER`, `EMAIL_PROVIDER`, and the KYC region router.
+2. **Ledger-first money.** Amounts are integer kobo (`BIGINT`). Balances are derived from immutable double-entry `ledger_entries`; there are no mutable balance columns.
+3. **The database enforces correctness.** Unique and partial unique indexes, check constraints, `SELECT … FOR UPDATE` row locks, a PostgreSQL advisory lock for the scheduler, and a trigger that blocks ledger edits.
+4. **Strict backend gating.** Email verification, KYC approval, ownership and tier limits are checked server-side on every protected route, through FastAPI dependencies and service checks.
+5. **Thin routers, fat services.** Routers validate input, authorize and map errors to HTTP. Services hold all business logic and are unit-testable without HTTP.
 
-## 2. Proposed Directory Structure
+## 2. Layers and modules
 
 ```text
 app/
-├── main.py                  # FastAPI app, middleware, exception handlers, router registration
+├── main.py              FastAPI app, lifespan (starts scheduler loop), router registration
 ├── core/
-│   ├── config.py            # Pydantic BaseSettings (.env loading, feature flags)
-│   ├── security.py          # Password hashing (argon2/bcrypt), JWT issue/verify, masking helpers
-│   ├── rate_limit.py        # Rate limiting setup for auth & sensitive routes
-│   ├── logging.py           # Structured JSON logging with PII/secret redaction
-│   └── dependencies.py      # AuthN, verified-email, KYC-approved FastAPI dependencies
-├── db/
-│   ├── session.py           # SQLAlchemy engine & session factory
-│   └── base.py              # Declarative Base & model imports for Alembic
-├── models/                  # SQLAlchemy ORM models (see docs/database.md)
-├── schemas/                 # Pydantic v2 request/response DTOs
-├── ports/                   # Abstract interfaces (Protocol / ABC)
-│   ├── payment.py           # PaymentProvider port + normalized models
-│   ├── verification.py      # VerificationProvider port + normalized models
-│   └── email.py             # EmailProvider port
-├── adapters/                # Concrete third-party implementations
-│   ├── payments/
-│   │   ├── hepaid.py        # Primary payment adapter
-│   │   └── paystack.py      # Fallback payment adapter (if needed)
-│   ├── verification/
-│   │   ├── dojah.py         # Nigeria KYC (BVN/NIN + liveness) adapter
-│   │   └── router.py        # Region router selecting VerificationProvider by country
-│   └── email/
-│       └── resend.py        # Resend transactional email adapter
-├── services/                # Business logic (vendor-independent)
-│   ├── auth_service.py
-│   ├── kyc_service.py
-│   ├── account_service.py   # Virtual collection account provisioning & balances
-│   ├── wallet_service.py    # Wallets CRUD & wallet-to-salary internal ledger moves
-│   ├── beneficiary_service.py
-│   ├── rule_service.py      # Split rule CRUD, validation, priority ordering
-│   ├── ledger_service.py    # Double-entry posting & derived balance queries
-│   ├── split_engine.py      # Pure allocation math + execution orchestration
-│   ├── transfer_service.py  # Idempotent beneficiary payouts & reconciliation
-│   ├── statement_service.py # Transaction history, JSON receipts, CSV statements
-│   └── audit_service.py     # Audit log writer
-├── api/
-│   ├── health.py            # GET /health (DB connectivity check)
-│   └── v1/
-│       ├── auth.py          # /api/v1/auth/*
-│       ├── profile.py       # /api/v1/profile, /api/v1/kyc/*
-│       ├── accounts.py      # /api/v1/salary-account, expected salary date
-│       ├── wallets.py       # /api/v1/wallets/*
-│       ├── beneficiaries.py # /api/v1/beneficiaries/*
-│       ├── rules.py         # /api/v1/split-rules/*, /preview
-│       ├── splits.py        # /api/v1/splits/*, /run-now
-│       ├── transactions.py  # /api/v1/transactions/*, /receipt, /statement.csv
-│       ├── dashboard.py     # /api/v1/dashboard
-│       ├── webhooks.py      # /api/v1/webhooks/payments/{provider}, /kyc/{provider}
-│       └── sandbox.py       # /api/v1/sandbox/simulate-payin (env-flag gated)
+│   ├── config.py        Pydantic settings, production validation (is_production, validate_required_settings)
+│   ├── security.py      scrypt password hashing, JWT issue/verify, token hashing, masking
+│   ├── dependencies.py  get_current_user → get_verified_user → get_kyc_approved_user
+│   ├── rate_limit.py    in-memory sliding-window limiter, client_ip_from_request (last X-Forwarded-For)
+│   └── logging.py       JSON logs with sensitive-key redaction
+├── db/session.py        engine/session factory, normalize_database_url (psycopg 3, sslmode)
+├── models/              users, auth tokens, KYC, destinations, ledger, split, transfers, notifications
+├── schemas/             Pydantic request/response models
+├── ports/               PaymentProvider, VerificationProvider, EmailProvider + normalized types
+├── adapters/
+│   ├── payments/        paystack.py (live), hepaid.py (alternative), factory
+│   ├── verification/    dojah.py, router.py (country → provider)
+│   └── email/           smtp.py (live, ZeptoMail), resend.py, factory
+├── services/
+│   ├── auth_service.py          register, verify, login, refresh rotation, reset
+│   ├── kyc_service.py           start KYC, apply webhook result, tier upgrade
+│   ├── account_service.py       collection-account provisioning (BVN/NIN must match KYC hash)
+│   ├── wallet_service.py        wallets + move-to-salary
+│   ├── beneficiary_service.py   beneficiaries (bank name resolved with provider)
+│   ├── rule_service.py          rule CRUD + validation + preview
+│   ├── split_math.py            pure allocation math (no DB)
+│   ├── split_engine.py          execution orchestration (locks, items, ledger, transfers)
+│   ├── ledger_service.py        balanced postings, derived balances
+│   ├── payin_service.py         webhook → incoming credit → ledger → split
+│   ├── transfer_service.py      payouts, webhook status, reconcile, safe retry
+│   ├── statement_service.py     history, receipts, CSV, dashboard
+│   ├── notification_service.py  in-app notifications
+│   ├── data_export_service.py   personal data export (masked)
+│   └── audit_service.py         audit log writer
+├── api/health.py        GET / and GET /health
+├── api/v1/              one router per area (see README §11)
 └── workers/
-    └── scheduler.py         # Background safety-net job (unprocessed credits & transfer reconciliation)
+    ├── scheduler.py     one pass: split unsplit credits, reconcile stale transfers
+    └── runner.py        advisory-locked run_scheduler_once + background loop
 ```
 
----
+## 3. Ports
 
-## 3. Port Interfaces (Provider-Agnostic Boundaries)
+| Port | Methods (simplified) | Normalized output |
+|---|---|---|
+| `PaymentProvider` | `create_virtual_account(user, identity_type, identity_number)`, `resolve_bank_account`, `initiate_transfer(amount_kobo, recipient, idempotency_key, narration)`, `get_transfer_status`, `verify_webhook(headers, raw_body)`, `parse_webhook` | Payment events `PAYIN_CONFIRMED`, `TRANSFER_SUCCESS`, `TRANSFER_FAILED`; transfer status `pending/retrying/success/failed` |
+| `VerificationProvider` | `start_kyc`, `get_status`, `verify_webhook`, `parse_webhook` | KYC status `not_started`, `in_progress`, `pending_review`, `action_required`, `approved`, `rejected` |
+| `EmailProvider` | `send_email(to, subject, html, text)` | sent / failed (never raises into money flows) |
 
-### `VerificationProvider`
-- `start_kyc(user_id, country, id_type, id_number_masked_or_raw, metadata) -> KycSessionResult`
-- `get_status(provider_reference) -> NormalizedKycStatus`
-- `verify_webhook(headers, raw_body) -> bool`
-- `parse_webhook(payload) -> NormalizedKycEvent`
-- Normalized statuses: `not_started`, `in_progress`, `pending_review`, `action_required`, `approved`, `rejected`.
-- `RegionKycRouter`: maps `country == "NG"` to `DojahAdapter`; unsupported countries raise a clear `UnsupportedRegionError`.
+**Paystack webhook mapping:** `charge.success` → `PAYIN_CONFIRMED`; `transfer.success` → `TRANSFER_SUCCESS`; `transfer.failed` and `transfer.reversed` → `TRANSFER_FAILED`. Any other event is acknowledged as `ignored_event_type`.
 
-### `PaymentProvider`
-- `create_virtual_account(user_id, full_name, email, bvn_or_nin_ref) -> VirtualAccountResult`
-- `simulate_pay_in(account_number, amount_kobo, reference) -> PayInSimulationResult` *(sandbox only)*
-- `resolve_bank_account(bank_code, account_number) -> BankAccountLookupResult`
-- `initiate_transfer(amount_kobo, recipient_details, idempotency_key, narration) -> TransferResult`
-- `get_transfer_status(provider_reference) -> NormalizedTransferStatus`
-- `verify_webhook(headers, raw_body) -> bool`
-- `parse_webhook(payload) -> NormalizedPaymentEvent`
-- Normalized transfer statuses: `pending`, `success`, `failed`, `retrying`.
+## 4. Flows
 
-### `EmailProvider`
-- `send_email(to, subject, html_body, text_body, idempotency_key=None) -> EmailResult`
+### A. Onboarding, KYC and collection account
+1. `POST /auth/register` hashes the password (scrypt), stores a hashed verify token (24 h), and emails it.
+2. `POST /auth/verify-email` sets `email_verified_at`. Wallets, beneficiaries and draft rules are now unlocked.
+3. `PATCH /profile` (country `NG`, phone), then `POST /kyc/start` with a BVN or NIN. `RegionKycRouter` routes it to Dojah. Only the masked and hashed ID is stored.
+4. `POST /webhooks/kyc/dojah` verifies `x-dojah-signature` and applies the status monotonically. Approval sets `kyc_tier = 1`, writes an audit entry, creates a notification and sends an email.
+5. `POST /salary-account/provision` (KYC tier ≥ 1) calls `PaymentProvider.create_virtual_account`. Providers that need an identity receive the KYC-verified BVN/NIN, which is checked against the stored hash and never stored. A ledger `user_salary_collection` account is created.
 
----
+### B. Salary pay-in and automatic split
+1. The provider calls `POST /webhooks/payments/{provider}`. The `{provider}` must equal `PAYMENT_PROVIDER` (otherwise 400), and the signature is checked over the raw body (otherwise 401).
+2. The event is stored in `webhook_events` (unique `(provider, event_id)`). A duplicate returns 200 `already_processed`.
+3. A `PAYIN_CONFIRMED` event inserts an `incoming_credit` (unique `(provider, provider_tx_ref)`; a duplicate returns `already_credited`). It posts `salary_payin`: debit pay-in clearing, credit collection.
+4. If `amount ≥ MIN_SPLIT_AMOUNT_KOBO`, `SplitEngine.execute_for_credit` runs:
+   - It locks the credit row and the collection ledger account (`FOR UPDATE`).
+   - It inserts the `split_execution`. The partial unique index on `incoming_credit_id` makes a second one impossible.
+   - Available funds are `min(credit amount, collection balance)`.
+   - Active rules are ordered `priority ASC, created_at ASC, id ASC`. `split_math` computes each request: fixed is `amount_kobo`, and a percentage is `source × bps // 10000` (floor).
+   - **Request > remaining:** the item is `skipped_insufficient_funds`, with requested and available amounts recorded.
+   - **Wallet destination:** `wallet_allocation` posts instantly and the item is `success`.
+   - **Beneficiary destination:** the per-transfer and daily tier limits are checked (`skipped_limit_exceeded` if over). Then `payout_reserve` posts, a `transfers` row is created with a deterministic idempotency key, and `initiate_transfer` is called. An immediate provider result is applied at once; otherwise the transfer stays `pending`.
+   - The remainder stays in collection. The execution becomes `successful`, `partially_completed` or `failed`.
+5. A `split.executed` notification and a summary email go out.
 
-## 4. Core End-to-End Flows
+### C. Transfer outcome, reconciliation and retry
+1. A transfer webhook (or an immediate result, or reconciliation) goes to `TransferService`, which locks the transfer row.
+2. A final status (`success`, `failed`) is never changed. Late or out-of-order events are ignored.
+3. **Success:** `payout_settle` posts (debit payout clearing, credit external settled), the item is updated, and a receipt email is sent.
+4. **Failure or reversal:** `payout_reversal` posts (debit payout clearing, credit collection), returning the money. The item is marked failed, and a `transfer.failed` notification and email go out.
+5. `POST /transfers/{id}/retry` first calls `get_transfer_status`. It re-sends only if the provider confirms failure, using a new attempt key. If the first attempt actually succeeded, it is settled instead, so nobody is paid twice.
 
-### Flow A: Onboarding, KYC & Collection Account
-1. User registers (`POST /auth/register`) -> password hashed, verification token created, Resend sends verification email.
-2. User verifies email (`POST /auth/verify-email`) -> `email_verified_at` set; dashboard & draft configuration unlocked.
-3. User sets country (`NG`) and phone (`PATCH /profile`), then initiates KYC (`POST /kyc/start`) choosing `BVN` or `NIN` + liveness via `RegionKycRouter -> DojahAdapter`.
-4. Dojah webhook (`POST /webhooks/kyc/dojah`) verifies `x-dojah-signature`, updates `kyc_verifications.status` monotonically, logs audit entry, and sends KYC result email.
-5. Once KYC is `approved`, user (or post-approval hook) provisions their dedicated virtual collection account (`POST /salary-account/provision`) via `PaymentProvider`.
+### D. Manual run and scheduler
+- **`POST /splits/run-now`** (KYC, 5 per minute): locks the collection account and splits the **current collection balance** with `trigger_type = manual`.
+- **Scheduler** (`workers/`): `run_scheduler_once` takes a PostgreSQL advisory lock (`SCHEDULER_LOCK_ID` in `runner.py`, `pg_try_advisory_lock`) (and skips if another pass holds it). It then:
+  1. splits confirmed credits with no execution;
+  2. reconciles `pending`/`retrying` transfers older than 5 minutes.
 
-### Flow B: Incoming Salary Pay-In & Automatic Split
-1. Payment provider sends pay-in webhook (`POST /webhooks/payments/{provider}`).
-2. Verify signature (`verify_webhook`). Store raw event in `webhook_events` keyed by `(provider, event_id)`—if duplicate, return `200 OK` immediately.
-3. For a confirmed pay-in event:
-   - Insert `incoming_credits` row with `UNIQUE(provider, provider_tx_ref)`. If already exists, return `200 OK` (no duplicate credit).
-   - Post balanced double-entry ledger entries: `DEBIT provider_settlement_clearing` / `CREDIT user_salary_collection` for `amount_kobo`.
-   - Check `amount_kobo >= min_split_amount_kobo` (configurable). If eligible, trigger `split_engine.execute_for_credit(credit_id)`.
-4. `split_engine.execute_for_credit(credit_id)`:
-   - Acquires row lock (`SELECT ... FOR UPDATE`) on `incoming_credits` and `ledger_accounts` (user's salary collection account).
-   - Inserts `split_executions` row with `UNIQUE(incoming_credit_id)`—guarantees **at most one** automatic split per credit.
-   - Loads active `split_rules` ordered by `priority ASC, created_at ASC, id ASC`.
-   - Computes requested amount per rule:
-     - `fixed`: `rule.amount_kobo`
-     - `percentage`: `(credit.amount_kobo * rule.percentage_bps) // 10000` (floor to integer kobo)
-   - Evaluates against `remaining_available_kobo`:
-     - If `requested > remaining_available_kobo`: record `split_execution_items` as `skipped_insufficient_funds` with `requested_amount_kobo` and `available_amount_kobo`, continue to next rule.
-     - If `wallet` destination: post instant double-entry (`DEBIT user_salary_collection` / `CREDIT user_wallet`), decrement `remaining_available_kobo`, mark item `success`.
-     - If `beneficiary` destination: check KYC tier per-transfer & daily caps; reserve funds in ledger (`DEBIT user_salary_collection` / `CREDIT pending_payout_clearing`), create `transfers` row with deterministic `idempotency_key`, decrement `remaining_available_kobo`, mark item `pending`, and dispatch `PaymentProvider.initiate_transfer(...)`.
-   - Remainder stays in `user_salary_collection`.
-   - Send split summary email via `EmailProvider`.
+  It is triggered by the in-process loop (`SCHEDULER_INTERVAL_SECONDS`) or by `POST /internal/scheduler/run` with `X-Scheduler-Token`.
 
-### Flow C: Transfer Webhooks, Reconciliation & Retries
-1. Outbound transfer webhook arrives -> verify signature -> deduplicate in `webhook_events`.
-2. Lock `transfers` row:
-   - Never move a finalized status (`success` or `failed_reversed`) backwards.
-   - On `success`: post `DEBIT pending_payout_clearing` / `CREDIT external_payout_settled`; update `split_execution_items` and parent `split_executions` status; send disbursement receipt email.
-   - On `failed`: post reversing ledger entry `DEBIT pending_payout_clearing` / `CREDIT user_salary_collection` so funds return to the user's collection account; update item/execution status; send failed-transfer alert email.
-3. Before any manual or scheduled retry of a `pending`/`uncertain` transfer, call `PaymentProvider.get_transfer_status(provider_reference)` to reconcile truth first.
+### E. Wallet back to salary
+`POST /wallets/{id}/move-to-salary` (KYC) locks the wallet's ledger account, checks its balance, and posts `wallet_to_salary`.
 
-### Flow D: Manual `Run Now` & Safety-Net Scheduler
-- **Manual `Run Now` (`POST /splits/run-now`):** Locks the user's `user_salary_collection` account, computes `available_unallocated_kobo` (collection balance minus any pending/reserved amounts), and runs the same `split_engine` logic with `trigger_type = "manual"`.
-- **Scheduler (`workers/scheduler.py`):** Runs periodically (e.g., via APScheduler or CLI/cron) to:
-  1. Find `incoming_credits` with `status = 'confirmed'` and no `split_executions` row (missed webhook/crash recovery) and run `split_engine`.
-  2. Reconcile `transfers` stuck in `pending` beyond a threshold via `PaymentProvider.get_transfer_status()`.
+## 5. Cross-cutting concerns
+
+| Concern | Implementation |
+|---|---|
+| Authorization | Dependencies per route; every lookup filtered by `user_id` (another user's id returns 404) |
+| Rate limiting | `app/core/rate_limit.py`, per IP + route; limits in README §10 |
+| Audit | `audit_service.record(actor, action, resource, ip, details)` on all sensitive actions |
+| Logging | JSON lines; keys such as password, token, secret, authorization, api_key, provider secrets, bvn, nin and id_number are redacted |
+| Errors | Domain errors raised by services → mapped to 400/403/404/409/502 by routers |
+| Startup | `validate_required_settings()` fails fast in production; Alembic migrations run before uvicorn on Render |
+
+## 6. Deployment topology
+
+```
+Internet ──HTTPS──► Render proxy (adds X-Forwarded-For) ──► uvicorn (1 instance, free plan, Frankfurt)
+                                                               │  in-process scheduler loop (300 s)
+                                                               ▼
+                                                   Render PostgreSQL (free, Frankfurt, TLS)
+External: Paystack (test) · Dojah (sandbox) · ZeptoMail SMTP · optional cron → /internal/scheduler/run
+```
+
+Single-instance assumptions: rate-limit counters are in memory. The scheduler is already safe across instances because of the advisory lock.

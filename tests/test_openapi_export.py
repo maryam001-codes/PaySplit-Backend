@@ -34,3 +34,21 @@ def test_exported_openapi_json_is_valid() -> None:
     assert path.exists()
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["info"]["title"] == "PaySplit API"
+
+
+def test_postman_collection_covers_every_endpoint() -> None:
+    from scripts.export_postman import build_collection
+
+    schema = app.openapi()
+    operations = {(m.upper(), p) for p, ops in schema["paths"].items() for m in ops}
+    committed = json.loads(Path("docs/postman_collection.json").read_text(encoding="utf-8"))
+    # The committed file must match what the generator produces now.
+    assert committed == build_collection(schema), "Run: python -m scripts.export_postman"
+    count = sum(len(folder["item"]) for folder in committed["item"])
+    assert count == len(operations)
+
+
+def test_committed_openapi_matches_app() -> None:
+    assert json.loads(Path("docs/openapi.json").read_text(encoding="utf-8")) == app.openapi(), (
+        "Run: python -m scripts.export_openapi"
+    )

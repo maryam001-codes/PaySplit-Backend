@@ -302,3 +302,24 @@ def test_split_creates_in_app_notification_and_read_flow(split_client) -> None:
     # Unknown or other users' ids are indistinguishable.
     assert client.post("/api/v1/notifications/00000000-0000-0000-0000-0000000000ff/read", headers=headers).status_code == 404
     assert client.get("/api/v1/notifications").status_code == 401
+
+
+def test_data_export_contains_user_data_with_masked_identifiers(split_client) -> None:
+    client, headers, settings, fake_pay, session_factory, col_id = split_client
+    client.post("/api/v1/wallets", headers=headers, json={"name": "Savings", "category": "savings"})
+    client.post(
+        "/api/v1/beneficiaries",
+        headers=headers,
+        json={"name": "Mum", "category": "family", "bank_code": "058", "bank_name": "GTBank", "account_number": "0123456789"},
+    )
+    res = client.get("/api/v1/profile/export", headers=headers)
+    assert res.status_code == 200
+    assert "attachment" in res.headers["content-disposition"]
+    data = res.json()
+    assert data["profile"]["email"] == "ada@example.com"
+    assert data["wallets"][0]["name"] == "Savings"
+    assert data["beneficiaries"][0]["account_number_masked"] == "******6789"
+    assert data["salary_account"]["account_number_masked"] == "******5678"
+    raw = res.text
+    assert "0123456789" not in raw and "9012345678" not in raw and "password" not in raw
+    assert client.get("/api/v1/profile/export").status_code == 401

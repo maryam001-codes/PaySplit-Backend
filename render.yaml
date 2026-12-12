@@ -33,7 +33,7 @@ services:
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: PAYMENT_PROVIDER
-        value: hepaid
+        value: paystack
       - key: HEPAID_BASE_URL
         value: https://hepaid-be-dev-14573850302.europe-west1.run.app/v1
       - key: HEPAID_SECRET_KEY
@@ -49,13 +49,13 @@ services:
       - key: DOJAH_WEBHOOK_SECRET
         sync: false
       - key: EMAIL_PROVIDER
-        value: resend
+        value: smtp
       - key: RESEND_API_KEY
         sync: false
       - key: EMAIL_FROM
         sync: false
       - key: SMTP_HOST
-        sync: false
+        value: smtp.zeptomail.com
       - key: SMTP_PORT
         value: "587"
       - key: SMTP_USERNAME

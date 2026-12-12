@@ -1,7 +1,7 @@
 # PaySplit Backend — Progress
 
 **Last updated:** 2026-12-12 (deploy fix)
-**Current branch:** `main`
+**Current branch:** `feat/data-export-and-docs`
 
 ## Completed
 - **Planning phase (`docs/project-planning`):** Merged into `main` (`51d6568`).
@@ -33,10 +33,23 @@
   - HePaid virtual accounts are created with the verified BVN/NIN.
   - Verified: 69 tests on SQLite and on real PostgreSQL 19; `alembic upgrade head`, downgrade and re-upgrade on PostgreSQL; local uvicorn `/health`, `/docs` and `/openapi.json` return 200; HePaid sandbox virtual-account creation returns PASS.
 
+- **Root URL fix (`fix/api-root-route`):** merged into `main` (`614c2d5`). `/` now returns service links instead of a 404.
+- **Data export and docs (`feat/data-export-and-docs`):**
+  - Added `GET /api/v1/profile/export`: a JSON download with identifiers masked, audit-logged and rate-limited.
+  - The Postman collection is now generated from OpenAPI (54 requests, live base URL). Tests catch drift between the docs and the app.
+  - README rewritten with the live URL, a requirement map and honest provider status. Providers, decisions, writeup, demo script, `render.yaml` and `.env.example` now say Paystack and ZeptoMail SMTP.
+  - README expanded into a full reference: flows, worked split example, ledger postings, rule semantics, KYC tiers, auth, webhooks, scheduler, security and rate limits, the full endpoint table, env vars, local setup, deploy, troubleshooting and limitations. `architecture.md`, `database.md` and `testing.md` now describe the system as built, and stale HePaid-first notes in `manual-setup.md` are fixed.
+
+## Live status (checked 2026-12-12, https://paysplit-backend-viej.onrender.com)
+- `/`, `/health` (database ok, production), `/docs` and `/openapi.json` return 200. The deploy log shows migrations and startup succeeded.
+- Live checks passed: register, duplicate and invalid sign-ups, login, wrong password, `/auth/me`, refresh, forgot-password.
+- Guards refuse correctly: no token or a fake token gets 401; an unverified user gets 403 on money endpoints; sandbox simulation gets 403 in production; unsigned webhooks get 401; the scheduler trigger is hidden.
+- Render uses Paystack, and its key matches the working test key: a signed test webhook returned 200.
+- ZeptoMail SMTP: login and a real test send verified locally. Set the same variables on Render.
+
 ## Remaining / User Actions
-- Push `main`; Render redeploys. Then check the Render log shows `Running upgrade ... 0003_ledger_immutability` and `/health` returns 200.
-- Set the Render env vars (see README). Register the HePaid webhook, then set `HEPAID_WEBHOOK_SECRET`.
-- Optional: point a free cron service at `POST /api/v1/internal/scheduler/run` with `X-Scheduler-Token`.
-- Unconfirmed with HePaid: test deposit into a virtual account, funding the test balance, and test transfer settlement (one test transfer returned 422).
-- Not done: user data export, monthly summary email, upcoming-split reminder, PDF statements (CSV exists), Sentry, notifications in the Postman collection.
-- Record the 3–5 minute demo (docs/demo-script.md).
+- **Blocker:** ask Paystack (dashboard support chat) to enable Dedicated Virtual Accounts / Dedicated NUBAN in test mode. Until then, provisioning a salary account returns 502, so the pay-in to split flow cannot be shown live.
+- Set the Paystack Test Webhook URL to `https://paysplit-backend-viej.onrender.com/api/v1/webhooks/payments/paystack`.
+- Optional: free cron calling `POST /api/v1/internal/scheduler/run` with `X-Scheduler-Token`.
+- Not done: monthly summary email, upcoming-split reminder, PDF statements (CSV exists), Sentry.
+- Record the 3–5 minute demo (`docs/demo-script.md`).
