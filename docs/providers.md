@@ -1,22 +1,23 @@
 # PaySplit Backend — Verified Provider Capabilities
 
-**Date verified:** 2026-12-10  
+**Date verified:** 2026-12-12
 **Policy:** Only capabilities verified directly from official documentation are marked as confirmed. Nothing is assumed.
 
 ---
 
-## 1. Payment Gateway — HePaid Sandbox (from Role Brief)
+## 1. Payment Gateway — HePaid Test Endpoint
 
-- **Documented URL in Role Brief:** `https://hepaid-docs.tobee.dev/`
-- **Status:** **UNREACHABLE / COULD NOT BE CONFIRMED**
-- **Verification attempt:** DNS resolution for `hepaid-docs.tobee.dev` failed (`The remote name could not be resolved`), and web search returned no official documentation for HePaid.
-- **Capability checklist:**
-  - Dedicated virtual accounts: **Could not be confirmed**
-  - Simulating a pay-in: **Could not be confirmed**
-  - Outbound transfers: **Could not be confirmed**
-  - Webhooks & signature verification: **Could not be confirmed**
-  - Idempotency support: **Could not be confirmed**
-- **Impact:** Cannot design or wire the `PaymentProvider` adapter for HePaid without working documentation or an OpenAPI/Postman spec. `HePaidAdapter` is implemented as a provisional adapter; **Paystack** is verified below as the documented Nigerian fallback.
+- **Official documentation:** https://hepaid-docs.tobee.dev/
+  - [Quickstart](https://hepaid-docs.tobee.dev/quickstart.md)
+  - [API introduction](https://hepaid-docs.tobee.dev/api-reference/introduction.md)
+  - [Webhooks](https://hepaid-docs.tobee.dev/webhooks.md) and [event types](https://hepaid-docs.tobee.dev/webhooks/event-types.md)
+  - [Create virtual account](https://hepaid-docs.tobee.dev/api-reference/virtual-accounts/create-virtual-account.md)
+  - [Resolve bank account](https://hepaid-docs.tobee.dev/api-reference/transfers/resolve-bank-account.md)
+  - [Create transfer](https://hepaid-docs.tobee.dev/api-reference/transfers/create-transfer.md)
+- **Status:** The documentation is reachable. The documented test API base is `https://hepaid-be-dev-14573850302.europe-west1.run.app/v1`.
+- **API contract:** Bearer secret-key authentication; all writes require `Idempotency-Key`. Resolve the recipient bank account before a transfer and use the returned account name. Webhook signatures use `HePaid-Signature: t=<unix>,v1=<hex>` and HMAC-SHA256 over `{t}.` plus the raw body with the endpoint's `whsec_` secret. The five-minute timestamp window is a local replay defense. Event `id` is stable across retries and must be used for deduplication.
+- **Unconfirmed sandbox behavior:** The docs do not state whether NGN virtual accounts work in test mode, how to simulate a deposit, or how to fund the test balance. Transfer settlement in test mode is also unconfirmed. Nigerian virtual-account creation requires BVN or NIN; this app does not send a raw identity value to HePaid.
+- **Impact:** The HePaid adapter is aligned with documented paths and payloads, but virtual-account provisioning, deposits, and settled transfers have not been verified end to end. Render defaults to Paystack Test Mode until HePaid confirms the required sandbox flow. The existing app sandbox simulation endpoint is disabled in production and must not be described as a HePaid deposit.
 
 ---
 
@@ -81,5 +82,6 @@
 - **Verified Capabilities:**
   - **FastAPI Web Service (Free Tier):** Supported (`Python 3`, `pip install -r requirements.txt`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT`). Includes **750 free instance hours/month**.
   - **Free Tier Limitation (Web Service):** Spins down after **15 minutes of inactivity**; cold starts take ~50 seconds.
-  - **PostgreSQL (Free Tier):** Supported and injects `DATABASE_URL` automatically (normalize `postgres://` to `postgresql://` for SQLAlchemy).
+  - **PostgreSQL (Free Tier):** Supported and injects `DATABASE_URL` automatically (the app normalizes `postgres://` and `postgresql://` to `postgresql+psycopg://`).
+  - **Networking/TLS:** Use the Internal Database URL when the service and database share a region. Render documents optional TLS for internal connections; this app requires it with `sslmode=require` whenever Render sets `RENDER=true`. External URLs also require TLS.
   - **Free Tier Limitation (PostgreSQL):** Free PostgreSQL instances on Render **expire after 30 days** (fine for a 3-day assessment and demo, not permanent production).

@@ -51,6 +51,8 @@ class PayInService:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid payment webhook signature.")
 
         event = self._payment.parse_webhook(payload=payload)
+        if not event.event_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Payment webhook event ID is required.")
         existing_evt = self._db.scalar(
             select(WebhookEvent).where(
                 WebhookEvent.provider == event.provider,

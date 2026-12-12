@@ -92,7 +92,7 @@ class FakePay(PaymentProvider):
     def parse_webhook(self, *, payload: dict) -> NormalizedPaymentEvent:
         return NormalizedPaymentEvent(
             provider="hepaid",
-            event_id=str(payload["id"]),
+            event_id=str(payload.get("id", "")),
             event_type=PaymentEventType.PAYIN_CONFIRMED,
             provider_tx_ref=str(payload["tx_ref"]),
             account_number=str(payload["account_number"]),
@@ -231,6 +231,18 @@ def test_payin_webhook_split_idempotency_and_run_now(split_client) -> None:
     # 1. Invalid webhook signature -> 401
     bad = client.post("/api/v1/webhooks/payments/hepaid", json={"id": "e1"}, headers={"x-hepaid-signature": "bad"})
     assert bad.status_code == 401
+
+    missing_event_id = {
+        "tx_ref": "tx_missing_event_id",
+        "account_number": "9012345678",
+        "amount_kobo": 600_000,
+    }
+    no_event_id = client.post(
+        "/api/v1/webhooks/payments/hepaid",
+        json=missing_event_id,
+        headers={"x-hepaid-signature": "valid"},
+    )
+    assert no_event_id.status_code == 400
 
     # 2. Valid pay-in of 600,000 kobo -> w1 gets 300,000, b1 gets 200,000, w2 skipped, remainder = 100,000
     payload = {"id": "evt_payin_1", "tx_ref": "tx_sal_1", "account_number": "9012345678", "amount_kobo": 600_000}

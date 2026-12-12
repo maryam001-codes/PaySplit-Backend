@@ -1,6 +1,6 @@
-"""Live sandbox smoke test for PaymentProvider (HePaid primary, Paystack fallback).
+"""Provider test-mode smoke checks.
 
-Loads credentials via app.core.config.get_settings() from .env. Never prints secrets.
+This may create test virtual-account and transfer records. Never use live keys.
 Run: python -m scripts.smoke_payment
 """
 
@@ -8,6 +8,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import time
 import uuid
 
 from app.adapters.payments.factory import get_payment_provider
@@ -17,61 +18,102 @@ from app.ports.payment import PaymentProviderError, TransferRecipient
 
 async def run_smoke() -> int:
     settings = get_settings()
-    adapter = get_payment_provider(settings)
-    print(f"Running PaymentProvider smoke test for: {adapter.provider_name}")
+    provider_name = settings.payment_provider.strip().lower()
+    expected_prefix = {"paystack": "sk_test_", "hepaid": "hp_test_sk_"}.get(provider_name)
+    if expected_prefix is None:
+        print("[FAIL] Unsupported payment provider.")
+        return 1
 
-    # 1. Create virtual account
+    secret_key = settings.paystack_secret_key if provider_name == "paystack" else settings.hepaid_secret_key
+    if not secret_key.startswith(expected_prefix):
+        print(f"[FAIL] {provider_name} key is not a test-mode secret key.")
+        return 1
+
+    adapter = get_payment_provider(settings)
+    print(f"[INFO] Provider test-key prefix check passed for {provider_name}.")
+    failures = 0
+
     try:
-        va = await adapter.create_virtual_account(
+        await adapter.create_virtual_account(
             user_id=f"smoke_{uuid.uuid4().hex[:8]}",
-            full_name="Smoke Test User",
+            full_name="PaySplit Smoke Test",
             email="smoke@example.com",
         )
-        print(f"[PASS] create_virtual_account -> {va.account_number} ({va.bank_name})")
+        print("[PASS] create_virtual_account returned an account; account details suppressed.")
     except PaymentProviderError as exc:
-        print(f"[FAIL] create_virtual_account -> {exc}")
+        suffix = f" HTTP {exc.status_code}" if exc.status_code else ""
+        print(f"[FAIL] create_virtual_account failed{suffix}.")
         return 1
 
-    # 2. Simulate pay-in (when supported via REST)
-    ref = f"smoke_payin_{uuid.uuid4().hex[:10]}"
-    try:
-        payin = await adapter.simulate_pay_in(
-            account_number=va.account_number,
-            amount_kobo=100_000,
-            reference=ref,
-        )
-        print(f"[PASS] simulate_pay_in -> {payin.provider_tx_ref} ({payin.status})")
-    except PaymentProviderError as exc:
-        print(f"[INFO/FAIL] simulate_pay_in -> {exc}")
+    print("[UNCONFIRMED] No provider deposit simulation was attempted by this script.")
+    print("[INFO] Use the provider's documented test flow to make a test deposit.")
 
-    # 3. Initiate transfer
-    idem_key = f"smoke_tr_{uuid.uuid4().hex[:10]}"
+    transfer_reference = f"smoke_{uuid.uuid4().hex}"
+    print(f"[INFO] Transfer idempotency reference: {transfer_reference}")
     try:
-        tr = await adapter.initiate_transfer(
+        transfer = await adapter.initiate_transfer(
             amount_kobo=50_000,
-            recipient=TransferRecipient(name="Smoke Recipient", bank_code="058", account_number="0123456789"),
-            idempotency_key=idem_key,
-            narration="PaySplit smoke test",
+            recipient=TransferRecipient(
+                name="Smoke Test Recipient",
+                bank_code="058",
+                account_number="0123456789",
+            ),
+            idempotency_key=transfer_reference,
+            narration="PaySplit test-environment smoke test",
         )
-        print(f"[PASS] initiate_transfer -> {tr.provider_reference} ({tr.status.value})")
+        print(f"[PASS] initiate_transfer accepted; status={transfer.status.value}.")
+        if transfer.status.value == "pending":
+            reconciled = await adapter.get_transfer_status(
+                provider_reference=transfer.provider_reference
+            )
+            print(f"[INFO] Reconciled transfer status={reconciled.status.value}.")
+        print("[UNCONFIRMED] Provider documentation does not confirm test-transfer settlement.")
     except PaymentProviderError as exc:
-        print(f"[FAIL] initiate_transfer -> {exc}")
-        return 1
+        suffix = f" HTTP {exc.status_code}" if exc.status_code else ""
+        print(f"[FAIL] initiate_transfer failed{suffix}; do not retry before checking provider records.")
+        failures += 1
 
-    # 4. Webhook signature verification
-    if adapter.provider_name == "paystack":
-        secret = settings.paystack_secret_key
-        body = json.dumps({"event": "charge.success", "data": {"id": 1, "reference": ref}}).encode()
-        sig = hmac.new(secret.encode("utf-8"), body, hashlib.sha512).hexdigest()
-        verified = adapter.verify_webhook(headers={"x-paystack-signature": sig}, raw_body=body)
+    if provider_name == "paystack":
+        body = json.dumps(
+            {"event": "charge.success", "data": {"id": 1, "reference": "smoke_reference"}},
+            separators=(",", ":"),
+        ).encode()
+        signature = hmac.new(secret_key.encode(), body, hashlib.sha512).hexdigest()
+        verified = adapter.verify_webhook(
+            headers={"x-paystack-signature": signature},
+            raw_body=body,
+        )
+    elif settings.hepaid_webhook_secret:
+        timestamp = str(int(time.time()))
+        body = json.dumps(
+            {
+                "id": "evt_smoke",
+                "type": "ping",
+                "data": {},
+            },
+            separators=(",", ":"),
+        ).encode()
+        signature = hmac.new(
+            settings.hepaid_webhook_secret.encode(),
+            timestamp.encode() + b"." + body,
+            hashlib.sha256,
+        ).hexdigest()
+        verified = adapter.verify_webhook(
+            headers={"HePaid-Signature": f"t={timestamp},v1={signature}"},
+            raw_body=body,
+        )
     else:
-        secret = settings.hepaid_webhook_secret or settings.hepaid_secret_key
-        body = json.dumps({"id": "evt_smoke", "event": "payin.confirmed", "data": {"reference": ref}}).encode()
-        sig = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
-        verified = adapter.verify_webhook(headers={"X-Hepaid-Signature": sig}, raw_body=body)
+        print("[FAIL] HEPAID_WEBHOOK_SECRET is empty; it is not replaced with the API key.")
+        failures += 1
+        verified = False
 
-    print(f"[{'PASS' if verified else 'FAIL'}] verify_webhook -> {verified}")
-    return 0 if verified else 1
+    if verified:
+        print("[PASS] local webhook signature verification.")
+    elif provider_name == "hepaid":
+        print("[FAIL] local webhook signature verification.")
+        failures += 1
+
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

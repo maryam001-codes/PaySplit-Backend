@@ -1,6 +1,9 @@
 import hashlib
 import hmac
+import re
+import time
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -21,18 +24,14 @@ from app.ports.payment import (
 
 
 class HePaidAdapter(PaymentProvider):
-    """PaymentProvider adapter for HePaid sandbox/live API.
-
-    Note: Because https://hepaid-docs.tobee.dev/ was unreachable during planning,
-    endpoint paths are provisional until verified by the live smoke test.
-    """
+    """PaymentProvider adapter for the documented HePaid API."""
 
     provider_name = "hepaid"
 
     def __init__(self, settings: Settings, client: httpx.AsyncClient | None = None) -> None:
         self._base_url = settings.hepaid_base_url.rstrip("/")
         self._secret_key = settings.hepaid_secret_key
-        self._webhook_secret = settings.hepaid_webhook_secret or settings.hepaid_secret_key
+        self._webhook_secret = settings.hepaid_webhook_secret
         self._client = client
 
     def _headers(self, idempotency_key: str | None = None) -> dict[str, str]:
@@ -52,32 +51,84 @@ class HePaidAdapter(PaymentProvider):
         path: str,
         *,
         json_body: dict[str, Any] | None = None,
-        params: dict[str, Any] | None = None,
+        params: dict[str, str] | None = None,
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
-        headers = self._headers(idempotency_key=idempotency_key)
+        method = method.upper()
+        if method in {"POST", "PUT", "PATCH", "DELETE"} and not idempotency_key:
+            raise PaymentProviderError("HePaid write requests require an idempotency key.", retryable=False)
+
+        headers = self._headers(idempotency_key)
         try:
             if self._client is not None:
-                resp = await self._client.request(
-                    method, f"{self._base_url}{path}", headers=headers, json=json_body, params=params
+                response = await self._client.request(
+                    method,
+                    f"{self._base_url}{path}",
+                    headers=headers,
+                    json=json_body,
+                    params=params,
                 )
             else:
                 async with httpx.AsyncClient(timeout=15.0) as client:
-                    resp = await client.request(
-                        method, f"{self._base_url}{path}", headers=headers, json=json_body, params=params
+                    response = await client.request(
+                        method,
+                        f"{self._base_url}{path}",
+                        headers=headers,
+                        json=json_body,
+                        params=params,
                     )
         except httpx.HTTPError as exc:
-            raise PaymentProviderError(f"HePaid network error: {exc}", retryable=True) from exc
+            raise PaymentProviderError("HePaid network request failed.", retryable=True) from exc
 
-        if resp.status_code >= 400:
+        try:
+            body = response.json()
+        except ValueError as exc:
             raise PaymentProviderError(
-                f"HePaid HTTP {resp.status_code}",
-                status_code=resp.status_code,
-                retryable=resp.status_code >= 500,
+                f"HePaid returned an invalid response (HTTP {response.status_code}).",
+                status_code=response.status_code,
+                retryable=response.status_code >= 500 or response.status_code == 429,
+            ) from exc
+
+        error_code = None
+        if isinstance(body, dict) and isinstance(body.get("error"), dict):
+            candidate = body["error"].get("code")
+            error_code = candidate if isinstance(candidate, str) and candidate else None
+        if response.status_code >= 400 or not isinstance(body, dict) or body.get("success") is not True:
+            suffix = f" ({error_code})" if error_code else ""
+            raise PaymentProviderError(
+                f"HePaid request failed with HTTP {response.status_code}{suffix}.",
+                status_code=response.status_code,
+                retryable=response.status_code >= 500 or response.status_code == 429,
             )
 
-        body = resp.json()
-        return body.get("data", body) if isinstance(body, dict) else {}
+        data = body.get("data")
+        if not isinstance(data, dict):
+            raise PaymentProviderError("HePaid returned an invalid data object.", retryable=False)
+        return data
+
+    @staticmethod
+    def _required_text(data: dict[str, Any], key: str) -> str:
+        value = data.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise PaymentProviderError(f"HePaid response is missing {key}.", retryable=False)
+        return value
+
+    @staticmethod
+    def _normalize_transfer_status(value: Any) -> TransferStatus:
+        statuses = {
+            "Pending": TransferStatus.PENDING,
+            "Processing": TransferStatus.PENDING,
+            "Succeeded": TransferStatus.SUCCESS,
+            "Failed": TransferStatus.FAILED,
+        }
+        if value == "Reversed":
+            raise PaymentProviderError(
+                "HePaid reported a reversed transfer; ledger-aware reversal handling is not implemented.",
+                retryable=False,
+            )
+        if not isinstance(value, str) or value not in statuses:
+            raise PaymentProviderError("HePaid returned an unsupported transfer status.", retryable=False)
+        return statuses[value]
 
     async def create_virtual_account(
         self,
@@ -87,16 +138,10 @@ class HePaidAdapter(PaymentProvider):
         email: str,
         bvn_or_nin_ref: str | None = None,
     ) -> VirtualAccountResult:
-        payload: dict[str, Any] = {"user_id": user_id, "account_name": full_name, "email": email}
-        if bvn_or_nin_ref:
-            payload["identity_reference"] = bvn_or_nin_ref
-        data = await self._request("POST", "/virtual-accounts", json_body=payload)
-        return VirtualAccountResult(
-            provider=self.provider_name,
-            provider_account_ref=str(data.get("id") or data.get("reference") or ""),
-            account_number=str(data.get("account_number") or ""),
-            account_name=str(data.get("account_name") or full_name),
-            bank_name=str(data.get("bank_name") or "HePaid Test Bank"),
+        raise PaymentProviderError(
+            "HePaid requires a typed BVN or NIN for Nigerian virtual accounts; "
+            "this app does not retain raw identity values for a safe request.",
+            retryable=False,
         )
 
     async def simulate_pay_in(
@@ -106,23 +151,9 @@ class HePaidAdapter(PaymentProvider):
         amount_kobo: int,
         reference: str,
     ) -> PayInSimulationResult:
-        data = await self._request(
-            "POST",
-            "/virtual-accounts/simulate-payin",
-            json_body={
-                "account_number": account_number,
-                "amount": amount_kobo,
-                "currency": "NGN",
-                "reference": reference,
-            },
-            idempotency_key=reference,
-        )
-        return PayInSimulationResult(
-            provider=self.provider_name,
-            provider_tx_ref=str(data.get("reference") or reference),
-            account_number=str(data.get("account_number") or account_number),
-            amount_kobo=int(data.get("amount") or amount_kobo),
-            status=str(data.get("status") or "confirmed"),
+        raise PaymentProviderError(
+            "HePaid documents no REST endpoint or dashboard flow for simulating a virtual-account deposit.",
+            retryable=False,
         )
 
     async def resolve_bank_account(
@@ -134,12 +165,16 @@ class HePaidAdapter(PaymentProvider):
         data = await self._request(
             "GET",
             "/banks/resolve",
-            params={"bank_code": bank_code, "account_number": account_number},
+            params={
+                "currency": "NGN",
+                "bankCode": bank_code,
+                "accountNumber": account_number,
+            },
         )
         return BankAccountLookupResult(
-            bank_code=bank_code,
-            account_number=str(data.get("account_number") or account_number),
-            account_name=str(data.get("account_name") or ""),
+            bank_code=self._required_text(data, "bankCode"),
+            account_number=self._required_text(data, "accountNumber"),
+            account_name=self._required_text(data, "accountName"),
         )
 
     async def initiate_transfer(
@@ -150,71 +185,142 @@ class HePaidAdapter(PaymentProvider):
         idempotency_key: str,
         narration: str,
     ) -> TransferResult:
+        lookup = await self.resolve_bank_account(
+            bank_code=recipient.bank_code,
+            account_number=recipient.account_number,
+        )
         data = await self._request(
             "POST",
             "/transfers",
             json_body={
+                "reference": idempotency_key,
                 "amount": amount_kobo,
                 "currency": "NGN",
-                "bank_code": recipient.bank_code,
-                "account_number": recipient.account_number,
-                "account_name": recipient.name,
+                "recipient": {
+                    "bankCode": lookup.bank_code,
+                    "accountNumber": lookup.account_number,
+                    "accountName": lookup.account_name,
+                },
                 "narration": narration,
-                "reference": idempotency_key,
             },
             idempotency_key=idempotency_key,
         )
-        raw_status = str(data.get("status") or "pending").lower()
-        status = TransferStatus(raw_status) if raw_status in TransferStatus._value2member_map_ else TransferStatus.PENDING
         return TransferResult(
             provider=self.provider_name,
-            provider_reference=str(data.get("reference") or data.get("id") or idempotency_key),
+            provider_reference=self._required_text(data, "reference"),
             idempotency_key=idempotency_key,
             amount_kobo=amount_kobo,
-            status=status,
-            failure_reason=data.get("failure_reason"),
+            currency=self._required_text(data, "currency"),
+            status=self._normalize_transfer_status(data.get("status")),
+            failure_reason=data.get("failureReason"),
         )
 
     async def get_transfer_status(self, *, provider_reference: str) -> NormalizedTransferStatus:
-        data = await self._request("GET", f"/transfers/{provider_reference}")
-        raw_status = str(data.get("status") or "pending").lower()
-        status = TransferStatus(raw_status) if raw_status in TransferStatus._value2member_map_ else TransferStatus.PENDING
+        reference = quote(provider_reference, safe="")
+        data = await self._request("GET", f"/transfers/{reference}")
         return NormalizedTransferStatus(
             provider=self.provider_name,
-            provider_reference=provider_reference,
-            status=status,
+            provider_reference=self._required_text(data, "reference"),
+            status=self._normalize_transfer_status(data.get("status")),
             amount_kobo=data.get("amount"),
-            failure_reason=data.get("failure_reason"),
+            failure_reason=data.get("failureReason"),
         )
 
     def verify_webhook(self, *, headers: dict[str, str], raw_body: bytes) -> bool:
         if not self._webhook_secret:
             return False
-        lowered = {k.lower(): v for k, v in headers.items()}
-        signature = lowered.get("x-hepaid-signature") or lowered.get("x-signature") or ""
-        if not signature:
+        lowered = {key.lower(): value for key, value in headers.items()}
+        header = lowered.get("hepaid-signature", "")
+        parts: dict[str, str] = {}
+        for component in header.split(","):
+            key, separator, value = component.strip().partition("=")
+            if not separator or not key or key in parts:
+                return False
+            parts[key] = value
+
+        timestamp = parts.get("t", "")
+        signature = parts.get("v1", "")
+        if not timestamp.isdigit() or not re.fullmatch(r"[0-9a-f]{64}", signature):
             return False
-        expected = hmac.new(self._webhook_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+        if abs(time.time() - int(timestamp)) > 300:
+            return False
+
+        signed_payload = timestamp.encode("ascii") + b"." + raw_body
+        expected = hmac.new(
+            self._webhook_secret.encode("utf-8"),
+            signed_payload,
+            hashlib.sha256,
+        ).hexdigest()
         return hmac.compare_digest(signature, expected)
 
+    @staticmethod
+    def _amount(value: Any) -> int | None:
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value
+        if isinstance(value, str) and value.isdigit():
+            return int(value)
+        return None
+
     def parse_webhook(self, *, payload: dict[str, Any]) -> NormalizedPaymentEvent:
-        event_name = str(payload.get("event") or payload.get("type") or "").lower()
-        data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
-        mapping = {
-            "payin.confirmed": PaymentEventType.PAYIN_CONFIRMED,
-            "payin.success": PaymentEventType.PAYIN_CONFIRMED,
-            "payin.failed": PaymentEventType.PAYIN_FAILED,
-            "transfer.success": PaymentEventType.TRANSFER_SUCCESS,
-            "transfer.failed": PaymentEventType.TRANSFER_FAILED,
-        }
-        event_type = mapping.get(event_name, PaymentEventType.UNKNOWN)
+        event_name = str(payload.get("type") or "").lower()
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+        event_id = str(payload.get("id") or "")
+        provider_tx_ref = None
+        account_number = None
+        amount_kobo = None
+        currency = "NGN"
+        failure_reason = None
+        event_type = PaymentEventType.UNKNOWN
+
+        if event_name == "virtual_account.credited":
+            transaction = data.get("transaction")
+            virtual_account = data.get("virtualAccount")
+            transaction = transaction if isinstance(transaction, dict) else {}
+            virtual_account = virtual_account if isinstance(virtual_account, dict) else {}
+            accounts = virtual_account.get("accounts")
+            if isinstance(accounts, list):
+                account = next(
+                    (
+                        item
+                        for item in accounts
+                        if isinstance(item, dict)
+                        and isinstance(item.get("accountNumber"), str)
+                    ),
+                    None,
+                )
+                if account is not None:
+                    account_number = account["accountNumber"]
+            event_type = PaymentEventType.PAYIN_CONFIRMED
+            provider_tx_ref = transaction.get("reference")
+            amount_kobo = self._amount(transaction.get("amountPaid"))
+            currency = str(transaction.get("currency") or "NGN")
+            failure_reason = transaction.get("failureReason")
+        elif event_name in {"transfer.succeeded", "transfer.failed"}:
+            event_type = (
+                PaymentEventType.TRANSFER_SUCCESS
+                if event_name == "transfer.succeeded"
+                else PaymentEventType.TRANSFER_FAILED
+            )
+            provider_tx_ref = data.get("reference")
+            amount_kobo = self._amount(data.get("amount"))
+            currency = str(data.get("currency") or "NGN")
+            failure_reason = data.get("failureReason")
+        elif event_name == "transfer.reversed":
+            raise PaymentProviderError(
+                "HePaid transfer reversals require ledger reconciliation, which is not implemented.",
+                retryable=False,
+            )
+
         return NormalizedPaymentEvent(
             provider=self.provider_name,
-            event_id=str(payload.get("id") or data.get("reference") or ""),
+            event_id=event_id,
             event_type=event_type,
-            provider_tx_ref=data.get("reference") or data.get("tx_ref"),
-            account_number=data.get("account_number"),
-            amount_kobo=int(data["amount"]) if data.get("amount") is not None else None,
-            failure_reason=data.get("failure_reason"),
+            provider_tx_ref=provider_tx_ref,
+            account_number=account_number,
+            amount_kobo=amount_kobo,
+            currency=currency,
+            failure_reason=failure_reason if isinstance(failure_reason, str) else None,
             raw_summary={"event": event_name},
         )

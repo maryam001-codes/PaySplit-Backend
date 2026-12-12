@@ -2,6 +2,9 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_DATABASE_URL = "postgresql+psycopg://postgres:postgres@localhost:5432/paysplit"
+DEFAULT_JWT_SECRET_KEY = "change-me-in-env"
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables and .env."""
@@ -20,17 +23,17 @@ class Settings(BaseSettings):
     min_split_amount_kobo: int = 10_000
 
     # Database
-    database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/paysplit"
+    database_url: str = DEFAULT_DATABASE_URL
 
     # Auth / JWT
-    jwt_secret_key: str = "change-me-in-env"
+    jwt_secret_key: str = DEFAULT_JWT_SECRET_KEY
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
 
-    # Payments (HePaid primary, Paystack fallback)
-    payment_provider: str = "hepaid"
-    hepaid_base_url: str = "https://hepaid-docs.tobee.dev"
+    # Paystack is the verified test-mode deployment provider; HePaid is optional.
+    payment_provider: str = "paystack"
+    hepaid_base_url: str = "https://hepaid-be-dev-14573850302.europe-west1.run.app/v1"
     hepaid_secret_key: str = ""
     hepaid_webhook_secret: str = ""
     paystack_base_url: str = "https://api.paystack.co"
@@ -50,4 +53,18 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     """Return cached application settings instance."""
-    return Settings()
+    settings = Settings()
+    if settings.app_env.strip().lower() == "production":
+        if (
+            settings.database_url == DEFAULT_DATABASE_URL
+            or not settings.database_url.startswith(
+                ("postgres://", "postgresql://", "postgresql+psycopg://")
+            )
+        ):
+            raise RuntimeError("DATABASE_URL must be set to a PostgreSQL connection URL in production.")
+        if (
+            settings.jwt_secret_key == DEFAULT_JWT_SECRET_KEY
+            or len(settings.jwt_secret_key) < 32
+        ):
+            raise RuntimeError("JWT_SECRET_KEY must be set to a random value of at least 32 characters.")
+    return settings

@@ -22,9 +22,23 @@ def db_session() -> Session:
         yield session
 
 
-def test_normalize_database_url() -> None:
+def test_normalize_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("RENDER", raising=False)
     assert normalize_database_url("postgres://u:p@h:5432/db") == "postgresql+psycopg://u:p@h:5432/db"
     assert normalize_database_url("postgresql://u:p@h:5432/db") == "postgresql+psycopg://u:p@h:5432/db"
+    assert (
+        normalize_database_url("postgresql://u:p@h:5432/db?sslmode=require")
+        == "postgresql+psycopg://u:p@h:5432/db?sslmode=require"
+    )
+    assert (
+        normalize_database_url("postgresql+psycopg://u:p@h:5432/db?sslmode=require")
+        == "postgresql+psycopg://u:p@h:5432/db?sslmode=require"
+    )
+    monkeypatch.setenv("RENDER", "true")
+    assert (
+        normalize_database_url("postgres://u:p@h:5432/db?sslmode=disable")
+        == "postgresql+psycopg://u:p@h:5432/db?sslmode=require"
+    )
 
 
 def test_schema_metadata_contains_all_core_tables() -> None:

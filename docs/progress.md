@@ -1,7 +1,7 @@
 # PaySplit Backend — Progress
 
-**Last updated:** 2026-12-11  
-**Current branch:** `chore/deploy-and-docs`
+**Last updated:** 2026-12-12
+**Current branch:** `main`
 
 ## Completed
 - **Planning phase (`docs/project-planning`):** Merged into `main` (`51d6568`).
@@ -21,6 +21,14 @@
   - Added `docs/tool_choice_writeup.md` and updated `README.md` with setup, architecture, curl examples, and Render deployment instructions.
 
 ## Remaining / User Actions
-- Merge `chore/deploy-and-docs` into `main` and push to GitHub.
-- Deploy Blueprint on Render (`render.yaml`) with live sandbox keys (`PAYMENT_PROVIDER=paystack` + `PAYSTACK_SECRET_KEY`, `DOJAH_*`, `RESEND_API_KEY`).
-- Record 3–5 minute end-to-end demo video.
+- Push the local deployment-fix commit to `main`, then manually deploy on Render.
+- Render Blueprint uses Frankfurt, Python 3.12.10, Paystack Test Mode, a generated JWT key, and the linked Internal Database URL.
+- Render build installs runtime dependencies; the start command runs migrations then Uvicorn. Render database URLs normalize to psycopg 3 and require TLS with `sslmode=require`.
+- The Render migration failure was caused by inserting strings into PostgreSQL's native `ledger_account_type` enum. The migration now explicitly casts seed values to that enum.
+- Validated production-required `DATABASE_URL` and `JWT_SECRET_KEY` settings; provider secrets remain optional for API startup.
+- Full local tests pass (56 tests). PostgreSQL offline migration SQL generation passes and includes explicit enum casts.
+- Local Uvicorn `/health` and `/docs` returned HTTP 200 using an isolated in-memory SQLite database. This does not verify Render PostgreSQL connectivity.
+- A real PostgreSQL migration was not run: local `.env` resolves to a non-local database URL, so no remote or unknown database was modified.
+- HePaid's docs are reachable; its API adapter now follows documented paths, idempotency, lookup and signature requirements. NGN test virtual accounts/deposit simulation remain unconfirmed, and the app does not send BVN/NIN to HePaid.
+- `requirements.txt` contains runtime dependencies; pytest is isolated in `requirements-dev.txt`. The sandbox smoke script checks test-key prefixes and never displays account numbers or raw provider errors.
+- Do not mark the deployment complete until Render logs confirm migration success, the service health check passes, and the selected provider test flow is verified.

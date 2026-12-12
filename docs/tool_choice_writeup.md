@@ -16,9 +16,9 @@ This document explains the stack, third-party sandboxes, and architectural choic
 
 All external providers sit behind abstract port interfaces (`app/ports/`) so the split engine, double-entry ledger, and scheduler remain 100% vendor-agnostic:
 
-1. **Payments (`PaymentProvider` — HePaid primary, Paystack fallback):**
-   - `HePaidAdapter` (`app/adapters/payments/hepaid.py`) targets the role-brief gateway (`HEPAID_SECRET_KEY` loaded from `.env`).
-   - Because `https://hepaid-docs.tobee.dev/` could not be resolved via DNS and the provisional `/virtual-accounts` path returned HTTP 404 during smoke testing, **Paystack Test Mode** (`app/adapters/payments/paystack.py`) was verified from official documentation as the Nigerian fallback (Dedicated Virtual Accounts with `preferred_bank="test-bank"`, `GET /bank/resolve`, `POST /transferrecipient`, `POST /transfer` with `reference` idempotency, `GET /transfer/verify/{reference}`, and HMAC-SHA512 `x-paystack-signature` webhooks).
+1. **Payments (`PaymentProvider` — Paystack Test Mode selected; HePaid supported behind the port):**
+   - `PaystackAdapter` (`app/adapters/payments/paystack.py`) is the default for local and Render test use. It implements dedicated virtual accounts, test-bank pay-ins through Paystack's documented test flow, bank lookups, transfers, and HMAC-SHA512 `x-paystack-signature` webhooks.
+   - `HePaidAdapter` (`app/adapters/payments/hepaid.py`) follows the public API docs at `https://hepaid-docs.tobee.dev/`, using the documented test base URL, idempotency header, bank-name lookup, and timestamped HMAC webhook signature. HePaid's docs do not confirm NGN virtual-account test availability or deposit simulation/funding. They require BVN/NIN for Nigerian accounts; this app does not send raw identity numbers. HePaid is therefore not the default deployment provider.
 2. **Nigerian KYC (`VerificationProvider` + `RegionKycRouter` — Dojah):**
    - `DojahAdapter` (`app/adapters/verification/dojah.py`) integrates Dojah's free sandbox (`sandbox.dojah.io`) for **BVN or NIN** verification plus liveness status via HMAC-SHA256 (`x-dojah-signature`) webhooks.
    - `RegionKycRouter` selects the adapter by country (`NG -> DojahAdapter`), keeping the verification model normalized and extensible to international providers.

@@ -6,17 +6,11 @@ This guide gives you plain, step-by-step instructions to connect PostgreSQL 19 o
 
 ## Do These First (In Order)
 
-1. **Install `psycopg[binary]` in `.venv` and create the `paysplit` database** in PostgreSQL 19, then set `DATABASE_URL` in `.env` and run `alembic upgrade head`. *(Blocks running the API, `/health`, and all database features.)*
-2. **Set a real `JWT_SECRET_KEY`** in `.env` (at least 32 random characters). *(Blocks secure login tokens.)*
-3. **Set the correct HePaid test settings in `.env`:**
-   - `PAYMENT_PROVIDER=hepaid`
-   - `HEPAID_BASE_URL=https://hepaid-be-dev-14573850302.europe-west1.run.app/v1`
-   - `HEPAID_SECRET_KEY=<your hp_test_sk_... key>`
-   - `HEPAID_WEBHOOK_SECRET=<your whsec_... secret from HePaid console>`
-   *(Note: Wait for Stage 2 code fixes before running the HePaid smoke test, because `HePaidAdapter` still needs to be updated to match HePaid's real docs.)*
-4. **Sign up for Dojah** (free sandbox) and put `DOJAH_APP_ID`, `DOJAH_SECRET_KEY`, and `DOJAH_WEBHOOK_SECRET` in `.env`. *(Blocks BVN/NIN + liveness KYC.)*
-5. **Sign up for Paystack** (optional fallback if HePaid test mode cannot do virtual accounts or transfers) and keep `PAYSTACK_SECRET_KEY` (`sk_test_...`) ready.
-6. **Deploy on Render** (free tier) using `render.yaml`, add your keys in the Render dashboard, and paste your live Render URL into HePaid (or Paystack) and Dojah webhook settings. *(Blocks live webhooks and submission URL.)*
+1. **Set the database URL for the environment you are using.** Local development uses your local PostgreSQL database; Render uses the linked database's Internal Database URL. Then run `alembic upgrade head`. *(Blocks the API and all database features.)*
+2. **Set a strong `JWT_SECRET_KEY`.** Render can generate one for you; use a different local value. *(Blocks secure auth tokens.)*
+3. **Use Paystack Test Mode for the current end-to-end sandbox path:** set `PAYMENT_PROVIDER=paystack` and use a test secret key. HePaid's adapter follows its docs, but its test account/deposit flow is not confirmed, and Nigerian virtual accounts require BVN/NIN.
+4. **Set provider credentials only when testing those features.** Dojah keys enable KYC; Resend enables email. Missing optional provider keys should not prevent the API from booting.
+5. **Deploy on Render** with `render.yaml`, then set the variables listed in the Render dashboard section below.
 
 ---
 
@@ -73,16 +67,16 @@ Expected result: 18 tables (`alembic_version`, `users`, `ledger_accounts`, `ledg
 
 ## 2. Environment Variables & Provider Credentials Guide
 
-> **Note on `.env` audit:** Checking `Settings()` reports `SET` for all fields because `.env.example` / `config.py` provide default strings or placeholders. Replace every placeholder (`replace-with-...`) with real values. You have already added `RESEND_API_KEY`; every other external key still needs to be set.
+> A `SET` status only means a value is present; it does not prove that a provider accepts the key. Never share secret values in chat or screenshots. Replace example placeholders with sandbox values in your local `.env` or the Render dashboard only.
 
 | Variable | Provider / Purpose | Where to Find It (Click-by-Click) | Feature Blocked Until Set |
 | --- | --- | --- | --- |
 | `DATABASE_URL` | Local PostgreSQL 19 or Render Postgres | Built from your local `postgres` password (above) or Render DB dashboard | Everything (API `/health`, migrations, all endpoints) |
 | `JWT_SECRET_KEY` | Signs login access tokens | Generate locally: `.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"` | Secure auth tokens |
-| `HEPAID_BASE_URL` | HePaid Test API base URL | Set to `https://hepaid-be-dev-14573850302.europe-west1.run.app/v1` (current `.env.example` value is wrong) | All HePaid API calls |
+| `HEPAID_BASE_URL` | HePaid Test API base URL | Set to `https://hepaid-be-dev-14573850302.europe-west1.run.app/v1` | HePaid API calls |
 | `HEPAID_SECRET_KEY` | HePaid Test Secret Key (`hp_test_sk_...`) | HePaid Console (`https://hepaid-console-dev-14573850302.europe-west1.run.app`) → **Products** → pick your product → **API keys** → **Test** / **Secret** (or use the key from your role brief) | Virtual accounts, bank lookup, transfers |
 | `HEPAID_WEBHOOK_SECRET` | HePaid Webhook Signing Secret (`whsec_...`) | HePaid Console → **Products** → your product → **Webhooks** → **Add endpoint** (shown once on creation) | Verifying `HePaid-Signature` on incoming webhooks |
-| `PAYSTACK_SECRET_KEY` | Paystack Test Secret Key (`sk_test_...`) *(fallback)* | https://dashboard.paystack.com → toggle **Test Mode** (top-right) → **Settings** → **API Keys & Webhooks** → **Test Secret Key** | Only needed if `PAYMENT_PROVIDER=paystack` |
+| `PAYSTACK_SECRET_KEY` | Paystack Test Secret Key (`sk_test_...`) | https://dashboard.paystack.com → toggle **Test Mode** (top-right) → **Settings** → **API Keys & Webhooks** → **Test Secret Key** | Payment test flow when `PAYMENT_PROVIDER=paystack` |
 | `DOJAH_APP_ID`, `DOJAH_SECRET_KEY` | Dojah Nigeria KYC (BVN/NIN + liveness) | https://app.dojah.io → sign up free → **Configuration / API Keys** (Sandbox mode) → copy **App ID** and **Secret Key** | KYC verification (`POST /api/v1/kyc/start`) |
 | `DOJAH_WEBHOOK_SECRET` | Dojah Webhook Secret | Set/copied when subscribing your sandbox webhook in Dojah (`POST /api/v1/webhook/subscribe`) | Verifying `x-dojah-signature` on KYC webhooks |
 | `RESEND_API_KEY` | Resend Transactional Email *(already in `.env`)* | https://resend.com/api-keys (keep `EMAIL_FROM=PaySplit <onboarding@resend.dev>` for free testing) | Email verification, password reset, receipts/alerts |
@@ -100,7 +94,22 @@ From `https://hepaid-docs.tobee.dev`:
 
 ---
 
-## 3. Webhooks (Public URL Setup)
+## 3. Render Deployment Settings
+
+The Blueprint uses Frankfurt for both the free web service and its PostgreSQL database.
+
+1. Open Render Dashboard → select **PaySplit-Backend** → **Settings** → **Build & Deploy**.
+2. Set **Build Command** to `pip install -r requirements.txt`.
+3. Set **Start Command** to `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
+4. Set **Health Check Path** to `/health`.
+5. Confirm Python is `3.12.10` (`PYTHON_VERSION` in the Blueprint).
+6. Under **Environment**, make sure `DATABASE_URL` uses the linked database's **Internal Database URL**. Make `JWT_SECRET_KEY` a new generated value, different from local.
+7. Keep `PAYMENT_PROVIDER=paystack` and use Paystack Test Mode. Set `PAYSTACK_SECRET_KEY` in Render. Add `DOJAH_APP_ID`, `DOJAH_SECRET_KEY`, `DOJAH_WEBHOOK_SECRET`, and `RESEND_API_KEY` only when testing those features.
+8. Save changes. Open **Events** → **Manual Deploy** → **Deploy latest commit**. Watch the build/runtime logs. The migration must finish before Uvicorn starts.
+
+`DATABASE_URL` and `JWT_SECRET_KEY` are required for production boot. Render links/generates them automatically in the Blueprint. The app normalizes `postgres://` and `postgresql://` to psycopg 3. On Render it sets `sslmode=require` (including for Render's self-signed internal TLS certificates). Prefer the Internal Database URL; Render documents it for services in the same region.
+
+## 4. Webhooks (Public URL Setup)
 
 External providers cannot send webhooks to `http://127.0.0.1:8000`. You need a public `https://` URL:
 - **Option A (Render):** Deploy to Render (`https://<your-app>.onrender.com`).
@@ -116,12 +125,13 @@ Paste these URLs:
 
 ---
 
-## 4. Verification & Start-to-Finish Demo Flow
+## 5. Verification & Start-to-Finish Demo Flow
 
-1. Start server: `.\.venv\Scripts\uvicorn.exe app.main:app --reload`
-2. Open `http://127.0.0.1:8000/health` → expect `{"status":"ok","database":"ok",...}`.
-3. Open `http://127.0.0.1:8000/docs` (or import `docs/postman_collection.json`).
-4. **Demo flow:**
+1. Install development/test dependencies: `python -m pip install -r requirements-dev.txt`.
+2. Start server: `.\.venv\Scripts\uvicorn.exe app.main:app --reload`
+3. Open `http://127.0.0.1:8000/health` → expect `{"status":"ok","database":"ok",...}` when the configured database is reachable.
+4. Open `http://127.0.0.1:8000/docs` (or import `docs/postman_collection.json`).
+5. **Demo flow:**
    - `POST /api/v1/auth/register` → check inbox for verification token → `POST /api/v1/auth/verify-email`.
    - `POST /api/v1/auth/login` → copy `access_token` → click **Authorize** in `/docs`.
    - `PATCH /api/v1/profile` (`country: "NG"`, phone) → `POST /api/v1/kyc/start` (BVN `22222222222` or NIN `70123456789`) → wait for Dojah webhook (`GET /api/v1/kyc/status` = `approved`).
@@ -132,10 +142,10 @@ Paste these URLs:
 
 ---
 
-## 5. Deployment & Deliverables Still To Do By Hand
+## 6. Deployment & Deliverables Still To Do By Hand
 
-1. **Merge & push** branches to GitHub (`git push origin main`).
-2. **Deploy on Render:** https://dashboard.render.com → **New +** → **Blueprint** → select your repo (`render.yaml`). In **Environment**, fill in `JWT_SECRET_KEY`, `PAYMENT_PROVIDER`, `HEPAID_*` (or `PAYSTACK_SECRET_KEY`), `DOJAH_*`, and `RESEND_API_KEY`.
-3. **Check deliverables:** `README.md` (add your live Render URL), `docs/openapi.json`, `docs/postman_collection.json`, `docs/tool_choice_writeup.md`.
-4. **Record demo video:** 3–5 minutes showing the live Render API end-to-end.
-5. **Final repo check:** Confirm `.env` and `docs/source/` are not committed, repo is accessible to reviewers, and submit repo URL, live API URL, and video link.
+1. After reviewing the local commit, push it with `git push origin main`. Do not push the local backup branch.
+2. In Render, use **Manual Deploy** → **Deploy latest commit**, then check build and runtime logs.
+3. After the first successful deploy, register provider webhook URLs as described above.
+4. Check deliverables: `README.md`, `docs/openapi.json`, `docs/postman_collection.json`, and `docs/tool_choice_writeup.md`.
+5. Record a 3–5 minute demo only after the actual provider test flow is confirmed.

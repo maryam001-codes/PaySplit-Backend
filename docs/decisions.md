@@ -11,9 +11,9 @@
 - **Decision:** All implementation happens on feature/task branches, never on `main`. Each roadmap task gets its own branch (starting with `chore/project-setup`), committed locally only—no merges and no pushes.
 - **Rationale:** Keeps `main` clean, isolates each task's diff for review, and matches the assessment's manual-push workflow.
 
-### D-02: Payment Provider Strategy (HePaid Primary, Paystack Fallback)
-- **Decision:** Use **HePaid** (`https://hepaid-docs.tobee.dev/`) as the primary payment provider behind a `PaymentProvider` adapter interface. Load `HEPAID_SECRET_KEY` from `.env` via application settings. Run an early smoke test covering: create virtual account, simulate pay-in, send transfer, and receive/verify webhook. If HePaid cannot support these within a short time-box (note: its docs domain was unreachable during initial verification), verify **Paystack** from official docs as the fallback.
-- **Rationale:** Satisfies the role brief's HePaid credentials while de-risking the 3-day assessment with a clean adapter boundary and a documented Nigerian fallback.
+### D-02: Payment Provider Strategy (Paystack Test Mode; HePaid Adapter Available)
+- **Decision:** Use Paystack Test Mode as the default local and Render provider until a HePaid end-to-end sandbox flow is confirmed. HePaid's public documentation is reachable and the adapter follows its documented API contract, but the docs do not confirm NGN virtual-account availability in test mode or explain deposit simulation/funding. Nigerian virtual-account creation requires BVN or NIN, which this app does not send as raw identity data.
+- **Rationale:** Choose the provider with documented test account/deposit flows for the deployment. Keep HePaid isolated behind the same port, and do not claim unconfirmed sandbox capabilities.
 
 ### D-03: Split Trigger & Scheduler Role
 - **Decision:** Each confirmed pay-in webhook triggers **one** split execution for that specific incoming credit, idempotent on the provider transaction reference. No once-per-month guard; a configurable minimum salary amount is supported. A background scheduler acts as a safety net: it picks up confirmed-but-unprocessed credits (missed webhooks/runs) and reconciles pending transfers, never double-running for the same credit.
@@ -49,7 +49,7 @@
 | **Database & ORM** | PostgreSQL + SQLAlchemy 2.0 + Alembic | ACID transactions, `SELECT ... FOR UPDATE` row locking, partial/unique constraints for idempotency, clean schema migrations. |
 | **Testing** | Pytest + `httpx` | Fast unit and integration testing against a real PostgreSQL test database. |
 | **KYC Sandbox** | Dojah (`sandbox.dojah.io`) | Free Nigerian sandbox supporting BVN, NIN, liveness/selfie, and HMAC-SHA256 webhooks (`x-dojah-signature`). |
-| **Payment Sandbox** | HePaid (primary) / Paystack (fallback) | Role-brief default with Paystack as documented Nigerian fallback behind a `PaymentProvider` port. |
+| **Payment Sandbox** | Paystack Test Mode by default; HePaid adapter remains available | Use the documented test provider until HePaid NGN virtual-account/deposit behavior is confirmed. |
 | **Transactional Email** | Resend (`api.resend.com`) | Free tier (3,000/mo, 100/day) with immediate API access and simple REST API. |
 | **Hosting & DB** | Render (Web Service + PostgreSQL) | Free tier supports Python/FastAPI and managed PostgreSQL with zero credit card required for assessment demo. |
 | **Rate Limiting** | `slowapi` (or lightweight Redis/in-memory limiter) | Protects auth, email-resend, and webhook/sensitive endpoints; exact dependency will be confirmed before adding. |

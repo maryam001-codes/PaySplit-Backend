@@ -12,12 +12,39 @@ from alembic import op
 import sqlalchemy as sa
 
 from app.db.base import Base
+from app.models.enums import LedgerAccountType
 import app.models  # noqa: F401
 
 revision: str = "0001_initial_schema"
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
+
+
+def _ledger_account_seed_statement(record: dict[str, object]) -> sa.sql.Insert:
+    account_type = sa.Enum(
+        LedgerAccountType,
+        name="ledger_account_type",
+        values_callable=lambda enum_type: [item.value for item in enum_type],
+    )
+    ledger_accounts = sa.table(
+        "ledger_accounts",
+        sa.column("id", sa.Uuid),
+        sa.column("user_id", sa.Uuid),
+        sa.column("account_type", account_type),
+        sa.column("wallet_id", sa.Uuid),
+        sa.column("currency", sa.String),
+    )
+    return sa.insert(ledger_accounts).values(
+        id=record["id"],
+        user_id=record["user_id"],
+        account_type=sa.cast(
+            sa.bindparam("account_type_value", value=record["account_type"], type_=sa.String()),
+            account_type,
+        ),
+        wallet_id=record["wallet_id"],
+        currency=record["currency"],
+    )
 
 
 def upgrade() -> None:
@@ -54,40 +81,30 @@ def upgrade() -> None:
     )
 
     # Seed system clearing ledger accounts
-    ledger_accounts = sa.table(
-        "ledger_accounts",
-        sa.column("id", sa.Uuid),
-        sa.column("user_id", sa.Uuid),
-        sa.column("account_type", sa.String),
-        sa.column("wallet_id", sa.Uuid),
-        sa.column("currency", sa.String),
-    )
-    op.bulk_insert(
-        ledger_accounts,
-        [
-            {
-                "id": uuid.UUID("00000000-0000-0000-0000-000000000001"),
-                "user_id": None,
-                "account_type": "system_payin_clearing",
-                "wallet_id": None,
-                "currency": "NGN",
-            },
-            {
-                "id": uuid.UUID("00000000-0000-0000-0000-000000000002"),
-                "user_id": None,
-                "account_type": "system_payout_clearing",
-                "wallet_id": None,
-                "currency": "NGN",
-            },
-            {
-                "id": uuid.UUID("00000000-0000-0000-0000-000000000003"),
-                "user_id": None,
-                "account_type": "system_external_settled",
-                "wallet_id": None,
-                "currency": "NGN",
-            },
-        ],
-    )
+    for record in [
+        {
+            "id": uuid.UUID("00000000-0000-0000-0000-000000000001"),
+            "user_id": None,
+            "account_type": LedgerAccountType.SYSTEM_PAYIN_CLEARING.value,
+            "wallet_id": None,
+            "currency": "NGN",
+        },
+        {
+            "id": uuid.UUID("00000000-0000-0000-0000-000000000002"),
+            "user_id": None,
+            "account_type": LedgerAccountType.SYSTEM_PAYOUT_CLEARING.value,
+            "wallet_id": None,
+            "currency": "NGN",
+        },
+        {
+            "id": uuid.UUID("00000000-0000-0000-0000-000000000003"),
+            "user_id": None,
+            "account_type": LedgerAccountType.SYSTEM_EXTERNAL_SETTLED.value,
+            "wallet_id": None,
+            "currency": "NGN",
+        },
+    ]:
+        op.execute(_ledger_account_seed_statement(record))
 
 
 def downgrade() -> None:

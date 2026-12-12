@@ -1,19 +1,28 @@
 from collections.abc import Generator
 from functools import lru_cache
+import os
 
 from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 
 
 def normalize_database_url(url: str) -> str:
-    """Ensure PostgreSQL URLs use the psycopg v3 SQLAlchemy dialect."""
+    """Normalize PostgreSQL URLs for psycopg and require TLS on Render."""
     if url.startswith("postgres://"):
-        return url.replace("postgres://", "postgresql+psycopg://", 1)
-    if url.startswith("postgresql://"):
-        return url.replace("postgresql://", "postgresql+psycopg://", 1)
+        url = url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+    elif not url.startswith("postgresql+psycopg://"):
+        return url
+
+    if os.getenv("RENDER", "").lower() == "true":
+        parsed_url = make_url(url)
+        query = dict(parsed_url.query)
+        query["sslmode"] = "require"
+        return parsed_url.set(query=query).render_as_string(hide_password=False)
     return url
 
 
