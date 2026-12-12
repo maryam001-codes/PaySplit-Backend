@@ -39,3 +39,15 @@ def test_health_check_db_unavailable_returns_503() -> None:
     response = client.get("/health")
     assert response.status_code == 503
     assert response.json()["database"] == "unavailable"
+
+
+def test_root_points_to_docs_and_health() -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    with TestClient(create_app()) as client:
+        res = client.get("/")
+        assert res.status_code == 200
+        assert res.json()["docs"] == "/docs" and res.json()["health"] == "/health"
+        assert client.head("/").status_code == 200
