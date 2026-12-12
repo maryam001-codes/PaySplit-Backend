@@ -9,6 +9,18 @@ from app.db.session import get_db
 router = APIRouter(tags=["health"])
 
 
+@router.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+def root(settings: Settings = Depends(get_settings)) -> dict[str, str]:
+    """Landing response so the bare service URL is not a 404."""
+    return {
+        "service": settings.app_name,
+        "status": "ok",
+        "docs": "/docs",
+        "openapi": "/openapi.json",
+        "health": "/health",
+    }
+
+
 @router.get("/health", summary="Service and database health check")
 def health_check(
     response: Response,
