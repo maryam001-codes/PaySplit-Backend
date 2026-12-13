@@ -8,6 +8,7 @@ This repo is the **API only**; web and mobile apps consume it. It was built for 
 |---|---|
 | **Live API** | https://paysplit-backend-viej.onrender.com |
 | **Swagger UI** | https://paysplit-backend-viej.onrender.com/docs |
+| **Demo video** | [Watch on Google Drive](https://drive.google.com/file/d/1kUjKpjVlURh7o2vr4Xb9Emq4i7bB_C3H/view?usp=drive_link) |
 | **OpenAPI / Postman** | [docs/openapi.json](docs/openapi.json) · [docs/postman_collection.json](docs/postman_collection.json) (54 requests, live URL preset) |
 | **Tool-choice writeup / demo script** | [docs/tool_choice_writeup.md](docs/tool_choice_writeup.md) · [docs/demo-script.md](docs/demo-script.md) |
 
